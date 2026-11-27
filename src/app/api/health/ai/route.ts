@@ -1,6 +1,5 @@
-import { timingSafeEqual } from 'crypto';
-import { NextResponse } from 'next/server';
 import { del, put } from '@vercel/blob';
+import { handleSchedule } from '@vercel/schedules';
 import {
     DEFAULT_TTS_VOICE,
     IMAGE_GEN_MODEL,
@@ -12,21 +11,6 @@ import { logger } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
-
-function isAuthorized(request: Request, cronSecret: string): boolean {
-    const authHeader = request.headers.get('authorization');
-    if (!authHeader) return false;
-
-    const expected = `Bearer ${cronSecret}`;
-    const actualBuf = Buffer.from(authHeader);
-    const expectedBuf = Buffer.from(expected);
-
-    if (actualBuf.length !== expectedBuf.length) {
-        return false;
-    }
-
-    return timingSafeEqual(actualBuf, expectedBuf);
-}
 
 function getAlertRecipients(): string[] {
     const raw = process.env.HEALTH_ALERT_EMAIL || process.env.ADMIN_EMAILS || '';
@@ -107,23 +91,13 @@ async function checkTtsAndBlob(): Promise<HealthCheckItem> {
     }
 }
 
-export async function GET(request: Request) {
-    const requestId = crypto.randomUUID().slice(0, 8);
-    const log = logger.withContext({ requestId, operation: 'ai_health_check' });
-
-    const cronSecret = process.env.CRON_SECRET;
-    if (!cronSecret) {
-        log.error('CRON_SECRET is not configured');
-        return NextResponse.json(
-            { ok: false, error: 'Health check endpoint not configured' },
-            { status: 500 }
-        );
-    }
-
-    if (!isAuthorized(request, cronSecret)) {
-        log.warn('Unauthorized AI health check attempt');
-        return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-    }
+export const POST = handleSchedule(async (metadata) => {
+    const log = logger.withContext({
+        operation: 'ai_health_check',
+        scheduleName: metadata.name,
+        executionId: metadata.executionId,
+        scheduledAt: metadata.scheduledAt.toISOString(),
+    });
 
     const timestamp = new Date().toISOString();
     log.info('Starting scheduled AI health check');
@@ -141,31 +115,22 @@ export async function GET(request: Request) {
             imageGenMs: imageGen.durationMs,
             ttsAndBlobMs: ttsAndBlob.durationMs,
         });
-
-        return NextResponse.json({
-            ok: true,
-            timestamp,
-            checks: { imageGen, ttsAndBlob },
-        });
+        return;
     }
 
     log.error('AI health check failed', undefined, { checks });
 
     const recipients = getAlertRecipients();
-    let alertSent = false;
     if (recipients.length > 0) {
-        alertSent = await sendHealthAlertEmail(recipients, checks, timestamp);
+        await sendHealthAlertEmail(recipients, checks, timestamp);
     } else {
         log.warn('No HEALTH_ALERT_EMAIL or ADMIN_EMAILS configured; skipping alert email');
     }
 
-    return NextResponse.json(
-        {
-            ok: false,
-            timestamp,
-            alertSent,
-            checks: { imageGen, ttsAndBlob },
-        },
-        { status: 500 }
-    );
-}
+    const failedSummary = checks
+        .filter(c => !c.ok)
+        .map(c => `${c.name}: ${c.error}`)
+        .join('; ');
+
+    throw new Error(`AI health check failed — ${failedSummary}`);
+});

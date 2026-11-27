@@ -1,8 +1,18 @@
 {
-  "crons": [
-    {
-      "path": "/api/health/ai",
-      "schedule": "0 14 * * 3,5"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/health/ai/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
-  ]
+  },
+  "schedules": {
+    "ai-health-check": {
+      "schedule": "0 15 * * 3,5",
+      "function": "api/health/ai"
+    }
+  }
 }
