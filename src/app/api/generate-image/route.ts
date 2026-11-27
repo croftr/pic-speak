@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
 import { auth } from '@clerk/nextjs/server';
 import { rateLimit, checkDailyLimit, checkGlobalDailyLimit } from '@/lib/rate-limit';
 import { validateStringLength } from '@/lib/validation';
 import { logger } from '@/lib/logger';
+import { generateBoardImage } from '@/lib/ai';
 
 // 5 image generations per minute per user
 const MAX_REQUESTS = 5;
@@ -66,9 +66,7 @@ export async function POST(request: Request) {
 
         userLog.info('Generating image', { prompt });
 
-        const apiKey = process.env.GOOGLE_API_KEY;
-
-        if (!apiKey) {
+        if (!process.env.GOOGLE_API_KEY) {
             userLog.error('GOOGLE_API_KEY is not set');
             return NextResponse.json(
                 { error: 'Server configuration error' },
@@ -76,41 +74,7 @@ export async function POST(request: Request) {
             );
         }
 
-        const client = new GoogleGenAI({ apiKey });
-
-        // Wrap user prompt with communication board-appropriate instructions
-        const imagePrompt = `Create a simple, clear cartoon-style illustration suitable for a communication board card for children. The image should be:
-- Simple and easy to understand at a glance
-- Cartoon or clipart style (not realistic or photographic)
-- Bold, clear outlines
-- Bright, friendly colors
-- Single subject on a clean, simple background
-- No text or words in the image
-
-Subject to illustrate: ${prompt}`;
-
-        userLog.debug('Enhanced prompt created', { imagePrompt });
-
-        const genStart = Date.now();
-
-        const response = await client.models.generateContent({
-            model: 'models/gemini-3.1-flash-image',
-            contents: imagePrompt,
-            config: {
-                responseModalities: ['IMAGE']
-            }
-        });
-
-        const genTime = Date.now() - genStart;
-
-        const candidate = response.candidates?.[0];
-        const part = candidate?.content?.parts?.find(p => p.inlineData);
-        if (!part || !part.inlineData || !part.inlineData.data) {
-            throw new Error("No image data received from Gemini");
-        }
-
-        const base64 = part.inlineData.data;
-        const mimeType = part.inlineData.mimeType || 'image/jpeg';
+        const { base64, mimeType, durationMs: genTime } = await generateBoardImage(prompt);
 
         userLog.info('Image generated successfully', {
             duration_ms: genTime,

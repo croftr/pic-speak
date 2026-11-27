@@ -163,6 +163,102 @@ export async function sendCommentNotification(
     });
 }
 
+export interface HealthCheckItem {
+    name: string;
+    ok: boolean;
+    durationMs: number;
+    details?: string;
+    error?: string;
+}
+
+function escapeHtml(text: string): string {
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// Send alert email when an automated AI health check fails
+export async function sendHealthAlertEmail(
+    recipients: string[],
+    checks: HealthCheckItem[],
+    timestamp: string
+): Promise<boolean> {
+    if (recipients.length === 0) {
+        return false;
+    }
+
+    const failedNames = checks.filter(c => !c.ok).map(c => c.name).join(', ');
+    const rows = checks.map(c => {
+        const badge = c.ok
+            ? '<span style="color: #065f46; background: #d1fae5; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;">PASS</span>'
+            : '<span style="color: #991b1b; background: #fee2e2; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;">FAIL</span>';
+        const info = c.ok
+            ? escapeHtml(c.details || 'OK')
+            : `<span style="color: #b91c1c;">${escapeHtml(c.error || 'Unknown error')}</span>`;
+        return `
+            <tr>
+                <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-weight: 600;">${escapeHtml(c.name)}</td>
+                <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb;">${badge}</td>
+                <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb;">${c.durationMs}ms</td>
+                <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px;">${info}</td>
+            </tr>
+        `;
+    }).join('');
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Health Check Alert</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; line-height: 1.6; color: #333; max-width: 640px; margin: 0 auto; padding: 20px;">
+    <div style="background: #dc2626; padding: 24px; border-radius: 12px 12px 0 0; text-align: center;">
+        <h1 style="color: white; margin: 0; font-size: 22px;">My Voice Board — AI Health Check Failed</h1>
+        <p style="color: rgba(255,255,255,0.9); margin: 8px 0 0 0; font-size: 13px;">${escapeHtml(timestamp)}</p>
+    </div>
+    <div style="background: #ffffff; padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 12px 12px;">
+        <p style="margin-top: 0; color: #374151;">
+            The scheduled AI health check for <a href="${APP_URL}" style="color: #4f46e5;">${escapeHtml(APP_URL)}</a> detected a failure in: <strong>${escapeHtml(failedNames)}</strong>.
+        </p>
+        <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
+            <thead>
+                <tr style="background: #f9fafb; text-align: left;">
+                    <th style="padding: 10px 12px; border-bottom: 2px solid #e5e7eb;">Check</th>
+                    <th style="padding: 10px 12px; border-bottom: 2px solid #e5e7eb;">Status</th>
+                    <th style="padding: 10px 12px; border-bottom: 2px solid #e5e7eb;">Duration</th>
+                    <th style="padding: 10px 12px; border-bottom: 2px solid #e5e7eb;">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${rows}
+            </tbody>
+        </table>
+        <p style="font-size: 13px; color: #6b7280; margin-bottom: 0;">
+            Check Vercel function logs for <code>operation: "ai_health_check"</code> for full stack traces.
+        </p>
+    </div>
+</body>
+</html>
+    `;
+
+    const results = await Promise.all(
+        recipients.map(to =>
+            sendEmail({
+                to,
+                subject: `🚨 My Voice Board AI health check failed (${failedNames})`,
+                html,
+            })
+        )
+    );
+
+    return results.some(Boolean);
+}
+
 // Check if email sending is available
 export function isEmailConfigured(): boolean {
     return !!resend;

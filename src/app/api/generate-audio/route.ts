@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { put } from '@vercel/blob';
-import { TextToSpeechClient } from '@google-cloud/text-to-speech';
 import { rateLimit, checkDailyLimit, checkGlobalDailyLimit } from '@/lib/rate-limit';
 import { ALLOWED_TTS_VOICES } from '@/lib/validation';
 import { logger } from '@/lib/logger';
+import { DEFAULT_TTS_VOICE, synthesizeSpeech } from '@/lib/ai';
 
 // 10 TTS generations per minute per user
 const MAX_REQUESTS = 10;
@@ -19,39 +19,6 @@ const MAX_TEXT_LENGTH = 200;
 
 // Upload timeout (25 seconds - less than Vercel's 30s function timeout)
 const UPLOAD_TIMEOUT_MS = 25000;
-
-// Create TTS client with credentials from environment
-function getTTSClient(): TextToSpeechClient {
-    const projectId = process.env.GOOGLE_CLOUD_PROJECT_ID;
-    const clientEmail = process.env.GOOGLE_CLOUD_CLIENT_EMAIL;
-    let privateKey = process.env.GOOGLE_CLOUD_PRIVATE_KEY;
-    const privateKeyBase64 = process.env.GOOGLE_CLOUD_PRIVATE_KEY_BASE64;
-
-    if (!projectId || !clientEmail || (!privateKey && !privateKeyBase64)) {
-        throw new Error('Google Cloud TTS credentials not configured');
-    }
-
-    // Support base64-encoded private key (recommended for Vercel)
-    if (privateKeyBase64) {
-        privateKey = Buffer.from(privateKeyBase64, 'base64').toString('utf-8');
-    } else if (privateKey) {
-        // Handle different formats of the private key:
-        // 1. If wrapped in quotes, remove them
-        if (privateKey.startsWith('"') && privateKey.endsWith('"')) {
-            privateKey = privateKey.slice(1, -1);
-        }
-        // 2. Replace escaped newlines with actual newlines
-        privateKey = privateKey.replace(/\\n/g, '\n');
-    }
-
-    return new TextToSpeechClient({
-        credentials: {
-            client_email: clientEmail,
-            private_key: privateKey!,
-        },
-        projectId,
-    });
-}
 
 export async function POST(request: Request) {
     const startTime = Date.now();
@@ -116,7 +83,7 @@ export async function POST(request: Request) {
 
         // Select voice - use Neural2 for high quality
         // Default to a pleasant female voice suitable for children
-        const selectedVoice = voiceName || 'en-US-Neural2-C';
+        const selectedVoice = voiceName || DEFAULT_TTS_VOICE;
 
         if (voiceName && !ALLOWED_TTS_VOICES.includes(voiceName)) {
             userLog.warn('Invalid voice requested', { voiceName });
@@ -133,32 +100,11 @@ export async function POST(request: Request) {
             language: languageCode
         });
 
-        // Get TTS client
-        const client = getTTSClient();
-
-        // Generate speech
-        const ttsStart = Date.now();
-        const [response] = await client.synthesizeSpeech({
-            input: { text: trimmedText },
-            voice: {
-                languageCode: languageCode,
-                name: selectedVoice,
-            },
-            audioConfig: {
-                audioEncoding: 'MP3',
-                speakingRate: 0.9, // Slightly slower for clarity (good for children)
-                pitch: 0.0, // Normal pitch
-            },
-        });
-
-        const ttsTime = Date.now() - ttsStart;
-
-        if (!response.audioContent) {
-            throw new Error('No audio content received from TTS');
-        }
-
-        // Convert to Buffer
-        const audioBuffer = Buffer.from(response.audioContent as Uint8Array);
+        const { audioBuffer, durationMs: ttsTime } = await synthesizeSpeech(
+            trimmedText,
+            languageCode,
+            selectedVoice
+        );
 
         userLog.info('TTS generated successfully', {
             duration_ms: ttsTime,
