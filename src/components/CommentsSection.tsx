@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { MessageCircle, Send, Edit2, Trash2, X } from 'lucide-react';
+import { MessageCircle, Send, Edit2, Trash2, X, Flag } from 'lucide-react';
 import { useUser } from '@clerk/nextjs';
 import { toast } from 'sonner';
 import { BoardComment } from '@/types';
 import Image from 'next/image';
+import ReportModal from '@/components/ReportModal';
 
 interface CommentsSectionProps {
     boardId: string;
@@ -16,6 +17,7 @@ export default function CommentsSection({ boardId }: CommentsSectionProps) {
     const [newComment, setNewComment] = useState('');
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editContent, setEditContent] = useState('');
+    const [reportingComment, setReportingComment] = useState<BoardComment | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const { isSignedIn, user } = useUser();
 
@@ -209,8 +211,8 @@ export default function CommentsSection({ boardId }: CommentsSectionProps) {
                                     </div>
                                 </div>
 
-                                {/* Actions for comment owner */}
-                                {user?.id === comment.userId && (
+                                {/* Actions for comment owner or report for other viewers */}
+                                {user?.id === comment.userId ? (
                                     <div className="flex gap-2">
                                         <button
                                             onClick={() => {
@@ -228,6 +230,16 @@ export default function CommentsSection({ boardId }: CommentsSectionProps) {
                                             <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />
                                         </button>
                                     </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setReportingComment(comment)}
+                                        className="p-2 text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors"
+                                        title="Report comment"
+                                        aria-label="Report comment"
+                                    >
+                                        <Flag className="w-4 h-4" />
+                                    </button>
                                 )}
                             </div>
 
@@ -268,6 +280,15 @@ export default function CommentsSection({ boardId }: CommentsSectionProps) {
                     ))
                 )}
             </div>
+
+            <ReportModal
+                isOpen={!!reportingComment}
+                onClose={() => setReportingComment(null)}
+                targetType="comment"
+                boardId={boardId}
+                commentId={reportingComment?.id}
+                commentExcerpt={reportingComment?.content}
+            />
         </div>
     );
 }

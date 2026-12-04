@@ -1173,6 +1173,70 @@ export async function deleteBoard(id: string): Promise<void> {
     }
 }
 
+/**
+ * Permanently deletes all boards, cards, likes, and comments belonging to a user.
+ * Returns deduplicated Vercel Blob URLs that were referenced by the deleted boards/cards
+ * so the caller can remove orphaned blobs safely.
+ */
+export async function deleteAllUserData(userId: string): Promise<string[]> {
+    const client = await getDbClient();
+    try {
+        await client.query('BEGIN');
+
+        // Collect all blob URLs from the user's boards and cards before deletion
+        const cardBlobs = await client.query<{ image_url: string | null; audio_url: string | null }>(
+            `SELECT c.image_url, c.audio_url
+             FROM cards c
+             JOIN boards b ON b.id = c.board_id
+             WHERE b.user_id = $1 AND b.id NOT LIKE 'starter-%'`,
+            [userId]
+        );
+        const boardCovers = await client.query<{ cover_image_url: string | null }>(
+            `SELECT cover_image_url FROM boards WHERE user_id = $1 AND id NOT LIKE 'starter-%'`,
+            [userId]
+        );
+
+        const urls = new Set<string>();
+        for (const row of cardBlobs.rows) {
+            if (row.image_url?.includes('.blob.vercel-storage.com')) urls.add(row.image_url);
+            if (row.audio_url?.includes('.blob.vercel-storage.com')) urls.add(row.audio_url);
+        }
+        for (const row of boardCovers.rows) {
+            if (row.cover_image_url?.includes('.blob.vercel-storage.com')) urls.add(row.cover_image_url);
+        }
+
+        // Delete likes and comments authored by the user or attached to the user's boards
+        await client.query(
+            `DELETE FROM board_likes
+             WHERE user_id = $1
+                OR board_id IN (SELECT id FROM boards WHERE user_id = $1 AND id NOT LIKE 'starter-%')`,
+            [userId]
+        );
+        await client.query(
+            `DELETE FROM board_comments
+             WHERE user_id = $1
+                OR board_id IN (SELECT id FROM boards WHERE user_id = $1 AND id NOT LIKE 'starter-%')`,
+            [userId]
+        );
+
+        // Delete the user's boards (cards cascade-delete)
+        await client.query(
+            `DELETE FROM boards WHERE user_id = $1 AND id NOT LIKE 'starter-%'`,
+            [userId]
+        );
+
+        await client.query('COMMIT');
+        logger.info('Deleted all user data', { userId, candidateBlobs: urls.size });
+        return [...urls];
+    } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        logger.error('Error deleting all user data', error, { userId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
 export async function getPublicBoards(): Promise<Board[]> {
     const client = await getDbClient();
     try {

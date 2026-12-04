@@ -2,7 +2,18 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
 const isProtectedRoute = createRouteMatcher(["/my-boards(.*)", "/admin(.*)"]);
-const isPublicRoute = createRouteMatcher(["/", "/about", "/use-cases(.*)", "/public-boards(.*)", "/board(.*)", "/sitemap.xml", "/robots.txt"]);
+const isPublicRoute = createRouteMatcher([
+    "/",
+    "/about",
+    "/privacy",
+    "/terms",
+    "/delete-account",
+    "/use-cases(.*)",
+    "/public-boards(.*)",
+    "/board(.*)",
+    "/sitemap.xml",
+    "/robots.txt",
+]);
 
 export default clerkMiddleware(async (auth, req) => {
     if (isPublicRoute(req)) {
@@ -17,8 +28,8 @@ export default clerkMiddleware(async (auth, req) => {
 
 export const config = {
     matcher: [
-        // Skip Next.js internals, static files, sitemap, and robots.txt
-        '/((?!_next|sitemap\\.xml|robots\\.txt|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+        // Skip Next.js internals, static files, .well-known (Android Digital Asset Links), sitemap, and robots.txt
+        '/((?!_next|\\.well-known|sitemap\\.xml|robots\\.txt|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
         // Always run for API routes
         '/(api|trpc)(.*)',
     ],

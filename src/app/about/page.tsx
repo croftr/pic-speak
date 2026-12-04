@@ -229,6 +229,18 @@ export default function AboutPage() {
                                     This is a tool for communication, not a platform for ads. We will never serve advertisements to you or your loved ones within the application.
                                 </p>
                             </div>
+
+                            <div className="pt-4 border-t border-slate-800 flex flex-wrap gap-4 text-sm">
+                                <Link href="/privacy" className="text-violet-300 hover:text-white underline underline-offset-4">
+                                    Full Privacy Policy
+                                </Link>
+                                <Link href="/terms" className="text-violet-300 hover:text-white underline underline-offset-4">
+                                    Terms of Service
+                                </Link>
+                                <Link href="/delete-account" className="text-violet-300 hover:text-white underline underline-offset-4">
+                                    Delete Account &amp; Data
+                                </Link>
+                            </div>
                         </div>
                     </div>
                 </div>

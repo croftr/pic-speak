@@ -259,6 +259,57 @@ export async function sendHealthAlertEmail(
     return results.some(Boolean);
 }
 
+export interface ContentReportEmailParams {
+    recipientEmail: string;
+    targetType: 'board' | 'comment';
+    boardId: string;
+    boardName?: string;
+    commentId?: string;
+    commentExcerpt?: string;
+    reason: string;
+    details?: string;
+    reporterId?: string | null;
+}
+
+/**
+ * Send a moderation alert when a user reports a public board or comment.
+ */
+export async function sendContentReportEmail(params: ContentReportEmailParams): Promise<boolean> {
+    const boardUrl = `${APP_URL}/board/${params.boardId}`;
+    const adminUrl = `${APP_URL}/admin`;
+    const typeLabel = params.targetType === 'board' ? 'Public Board' : 'Comment';
+
+    const content = `
+        <h2 style="margin-top: 0; color: #1f2937;">Content Report Received</h2>
+        <p style="color: #4b5563;">
+            A user has reported a <strong>${escapeHtml(typeLabel)}</strong> on My Voice Board.
+        </p>
+        <div style="background: #f9fafb; padding: 16px; border-radius: 12px; border: 1px solid #e5e7eb; margin: 20px 0; font-size: 14px;">
+            <p style="margin: 0 0 8px 0;"><strong>Type:</strong> ${escapeHtml(typeLabel)}</p>
+            <p style="margin: 0 0 8px 0;"><strong>Board:</strong> ${escapeHtml(params.boardName || params.boardId)} (<code>${escapeHtml(params.boardId)}</code>)</p>
+            ${params.commentId ? `<p style="margin: 0 0 8px 0;"><strong>Comment ID:</strong> <code>${escapeHtml(params.commentId)}</code></p>` : ''}
+            ${params.commentExcerpt ? `<p style="margin: 0 0 8px 0;"><strong>Comment:</strong> &ldquo;${escapeHtml(params.commentExcerpt)}&rdquo;</p>` : ''}
+            <p style="margin: 0 0 8px 0;"><strong>Reason:</strong> ${escapeHtml(params.reason)}</p>
+            ${params.details ? `<p style="margin: 0 0 8px 0;"><strong>Details:</strong> ${escapeHtml(params.details)}</p>` : ''}
+            <p style="margin: 0;"><strong>Reporter:</strong> ${escapeHtml(params.reporterId || 'Anonymous visitor')}</p>
+        </div>
+        <div style="text-align: center; margin: 24px 0;">
+            <a href="${boardUrl}" style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-weight: 600; margin-right: 8px;">
+                Inspect Board
+            </a>
+            <a href="${adminUrl}" style="display: inline-block; background: #1f2937; color: white; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-weight: 600;">
+                Open Admin
+            </a>
+        </div>
+    `;
+
+    return sendEmail({
+        to: params.recipientEmail,
+        subject: `[Report] ${typeLabel} flagged: ${params.reason}`,
+        html: emailWrapper(content),
+    });
+}
+
 // Check if email sending is available
 export function isEmailConfigured(): boolean {
     return !!resend;

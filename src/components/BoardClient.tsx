@@ -6,7 +6,7 @@ import { Card, Board } from '@/types';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useSettings } from '@/contexts/SettingsContext';
-import { Plus, Sparkles, Loader2 } from 'lucide-react';
+import { Plus, Sparkles, Loader2, Flag } from 'lucide-react';
 import { SignInButton, useAuth } from '@clerk/nextjs';
 
 import { useBoardCards } from '@/hooks/useBoardCards';
@@ -41,6 +41,9 @@ const MergeBoardModal = dynamic(() => import('@/components/MergeBoardModal'), {
     loading: () => null
 });
 const BoardCoverPicker = dynamic(() => import('@/components/BoardCoverPicker'), {
+    loading: () => null
+});
+const ReportModal = dynamic(() => import('@/components/ReportModal'), {
     loading: () => null
 });
 
@@ -115,6 +118,7 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
     const [editingCard, setEditingCard] = useState<Card | null>(null);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [isMergeBoardModalOpen, setIsMergeBoardModalOpen] = useState(false);
+    const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
     // Edit states
     const [editName, setEditName] = useState(initialBoard.name);
@@ -496,8 +500,19 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
             {!isLocked && board?.isPublic && (
                 <div className="mt-12 space-y-8 max-w-4xl mx-auto px-4">
                     {!isOwner && (
-                        <div className="flex justify-center">
+                        <div className="flex flex-wrap items-center justify-center gap-4">
                             <LikeButton boardId={boardId} size="lg" />
+                            {!boardId.startsWith('starter-') && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsReportModalOpen(true)}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                                    aria-label="Report this board"
+                                >
+                                    <Flag className="w-3.5 h-3.5" />
+                                    Report board
+                                </button>
+                            )}
                         </div>
                     )}
                     <CommentsSection boardId={boardId} />
@@ -519,6 +534,12 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
             )}
 
             {/* Modals */}
+            <ReportModal
+                isOpen={isReportModalOpen}
+                onClose={() => setIsReportModalOpen(false)}
+                targetType="board"
+                boardId={boardId}
+            />
             <AddCardModal
                 isOpen={isModalOpen}
                 onClose={handleCloseModal}

@@ -397,9 +397,20 @@ export default function HomeClient({ initialSignedIn }: { initialSignedIn: boole
 
         {/* Footer/Info */}
         <div className="mt-4 sm:mt-8 flex flex-col items-center gap-2 text-center text-slate-400 text-sm animate-in fade-in duration-1000 delay-500">
-          <Link href="/about" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
-            About My Voice Board & Privacy
-          </Link>
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+            <Link href="/about" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
+              About
+            </Link>
+            <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
+              Terms
+            </Link>
+            <Link href="/delete-account" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
+              Delete Account
+            </Link>
+          </div>
           <div className="flex gap-4 mt-2">
             <Link href="/use-cases/autism-communication" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
               For Autism & PECS
