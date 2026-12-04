@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.myvoiceboard.app",
+        "sha256_cert_fingerprints": ["9A:96:11:9E:F0:6B:96:78:4A:FA:89:9B:75:17:72:97:2B:57:C2:15:DB:67:79:9F:1D:32:8A:0A:33:82:0F:FA"]
+      }
+    }]
