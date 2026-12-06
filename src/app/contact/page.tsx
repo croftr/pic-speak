@@ -32,7 +32,7 @@ export default function ContactPage() {
                     <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
                         {LEGAL.appName} is built and run by one dad (Rob). Whether you have a feature idea,
                         ran into a snag, or just want to share how your family or classroom uses it — I&apos;d
-                        genuinely love to hear from you.
+                        love to hear from you.
                     </p>
                 </div>
 
