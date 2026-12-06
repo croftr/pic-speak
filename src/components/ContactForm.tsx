@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { useUser } from '@clerk/nextjs';
-import { Mail, Copy, Check, Send, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Mail, Send, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { LEGAL } from '@/lib/legal';
+import CopyEmailButton from '@/components/CopyEmailButton';
 
 const TOPICS = [
     { id: 'feedback', label: 'Feedback or idea' },
@@ -34,18 +35,6 @@ export default function ContactForm() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [sentToEmail, setSentToEmail] = useState<string | null>(null);
-    const [copied, setCopied] = useState(false);
-
-    const handleCopyEmail = async () => {
-        try {
-            await navigator.clipboard.writeText(LEGAL.supportEmail);
-            setCopied(true);
-            toast.success('Email address copied');
-            setTimeout(() => setCopied(false), 2500);
-        } catch {
-            toast.error(`Couldn't copy automatically — email is ${LEGAL.supportEmail}`);
-        }
-    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -111,12 +100,15 @@ export default function ContactForm() {
                             <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                                 Comes straight to my personal inbox — no bots, no ticket queues.
                             </p>
-                            <a
-                                href={mailtoHref}
-                                className="inline-block mt-2 text-base font-bold text-violet-700 dark:text-violet-300 hover:underline break-all"
-                            >
-                                {LEGAL.supportEmail}
-                            </a>
+                            <div className="mt-2 inline-flex items-center gap-2 flex-wrap">
+                                <a
+                                    href={mailtoHref}
+                                    className="text-base font-bold text-violet-700 dark:text-violet-300 hover:underline break-all"
+                                >
+                                    {LEGAL.supportEmail}
+                                </a>
+                                <CopyEmailButton email={LEGAL.supportEmail} />
+                            </div>
                         </div>
                     </div>
 
@@ -128,23 +120,6 @@ export default function ContactForm() {
                             <Mail size={16} />
                             Open Mail App
                         </a>
-                        <button
-                            type="button"
-                            onClick={handleCopyEmail}
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold text-sm transition-colors cursor-pointer touch-manipulation"
-                        >
-                            {copied ? (
-                                <>
-                                    <Check size={16} className="text-emerald-600 dark:text-emerald-400" />
-                                    <span>Copied</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Copy size={16} />
-                                    <span>Copy</span>
-                                </>
-                            )}
-                        </button>
                     </div>
                 </div>
             </div>

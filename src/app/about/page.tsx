@@ -6,6 +6,7 @@ import type { Metadata } from 'next';
 import ExploreMoreLinks from '@/components/marketing/ExploreMoreLinks';
 import PromoVideoPlayer from '@/components/marketing/PromoVideoPlayer';
 import { LEGAL } from '@/lib/legal';
+import CopyEmailButton from '@/components/CopyEmailButton';
 
 export const metadata: Metadata = {
     title: 'About - My Voice Board | Custom Communication Boards',
@@ -259,12 +260,15 @@ export default function AboutPage() {
                                 </h2>
                                 <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
                                     Have an idea, need a hand, or want to share how you&apos;re using {LEGAL.appName}? Send me a message or email{' '}
-                                    <a
-                                        href={`mailto:${LEGAL.supportEmail}`}
-                                        className="font-semibold text-violet-700 dark:text-violet-300 hover:underline"
-                                    >
-                                        {LEGAL.supportEmail}
-                                    </a>
+                                    <span className="inline-flex items-center gap-1.5 align-baseline">
+                                        <a
+                                            href={`mailto:${LEGAL.supportEmail}`}
+                                            className="font-semibold text-violet-700 dark:text-violet-300 hover:underline"
+                                        >
+                                            {LEGAL.supportEmail}
+                                        </a>
+                                        <CopyEmailButton email={LEGAL.supportEmail} iconSize={14} />
+                                    </span>
                                     .
                                 </p>
                             </div>

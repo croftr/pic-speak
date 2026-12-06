@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Trash2, Mail, ShieldCheck } from 'lucide-react';
 import { LEGAL } from '@/lib/legal';
 import DeleteAccountSection from '@/components/DeleteAccountSection';
+import CopyEmailButton from '@/components/CopyEmailButton';
 
 export const metadata: Metadata = {
     title: `Delete Account & Data - ${LEGAL.appName}`,
@@ -96,6 +97,7 @@ export default function DeleteAccountPage() {
                         <div className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
                             <ShieldCheck size={16} className="text-green-500" />
                             <span>Questions? Contact {LEGAL.supportEmail}</span>
+                            <CopyEmailButton email={LEGAL.supportEmail} iconSize={14} />
                         </div>
                         <div className="flex items-center gap-4">
                             <Link href="/privacy" className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">

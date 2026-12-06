@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Shield, Mail, Trash2 } from 'lucide-react';
 import { LEGAL } from '@/lib/legal';
+import CopyEmailButton from '@/components/CopyEmailButton';
 
 export const metadata: Metadata = {
     title: `Privacy Policy - ${LEGAL.appName}`,
@@ -167,13 +168,16 @@ export default function PrivacyPolicyPage() {
                     </section>
 
                     <section className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 text-sm">
-                        <a
-                            href={`mailto:${LEGAL.supportEmail}`}
-                            className="inline-flex items-center gap-2 text-violet-600 dark:text-violet-400 font-semibold hover:underline"
-                        >
-                            <Mail size={16} />
-                            {LEGAL.supportEmail}
-                        </a>
+                        <div className="inline-flex items-center gap-2">
+                            <a
+                                href={`mailto:${LEGAL.supportEmail}`}
+                                className="inline-flex items-center gap-2 text-violet-600 dark:text-violet-400 font-semibold hover:underline"
+                            >
+                                <Mail size={16} />
+                                {LEGAL.supportEmail}
+                            </a>
+                            <CopyEmailButton email={LEGAL.supportEmail} iconSize={14} />
+                        </div>
                         <div className="flex items-center gap-4">
                             <Link href="/terms" className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">
                                 Terms of Service
