@@ -1,10 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Heart, Shield, Smartphone, Smile, Mic, Grid, Lock, Globe, Users, ArrowRight, Gift, Play } from 'lucide-react';
+import { Heart, Shield, Smartphone, Smile, Mic, Grid, Lock, Globe, Users, ArrowRight, Gift, Play, MessageCircle } from 'lucide-react';
 import type { Metadata } from 'next';
 import ExploreMoreLinks from '@/components/marketing/ExploreMoreLinks';
 import PromoVideoPlayer from '@/components/marketing/PromoVideoPlayer';
+import { LEGAL } from '@/lib/legal';
 
 export const metadata: Metadata = {
     title: 'About - My Voice Board | Custom Communication Boards',
@@ -242,6 +243,39 @@ export default function AboutPage() {
                                 </Link>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                {/* Get in Touch */}
+                <div className="bg-violet-50 dark:bg-violet-950/30 rounded-3xl p-6 sm:p-10 border border-violet-100 dark:border-violet-900/50">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+                        <div className="flex items-start gap-5">
+                            <div className="p-4 bg-violet-100 dark:bg-violet-900/50 rounded-2xl text-violet-600 dark:text-violet-300 shrink-0">
+                                <MessageCircle size={30} strokeWidth={2.5} />
+                            </div>
+                            <div>
+                                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white mb-2">
+                                    Want to Talk About the App?
+                                </h2>
+                                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    Have an idea, need a hand, or want to share how you&apos;re using {LEGAL.appName}? Send me a message or email{' '}
+                                    <a
+                                        href={`mailto:${LEGAL.supportEmail}`}
+                                        className="font-semibold text-violet-700 dark:text-violet-300 hover:underline"
+                                    >
+                                        {LEGAL.supportEmail}
+                                    </a>
+                                    .
+                                </p>
+                            </div>
+                        </div>
+                        <Link
+                            href="/contact"
+                            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-base shadow-md shadow-violet-600/20 transition-all shrink-0 touch-manipulation"
+                        >
+                            Get in Touch
+                            <ArrowRight size={18} />
+                        </Link>
                     </div>
                 </div>
             </div>

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { UserButton, SignedIn, SignedOut, SignInButton, useUser } from '@clerk/nextjs';
-import { Grid, Globe, Info, Shield } from 'lucide-react';
+import { Grid, Globe, Info, Shield, MessageCircle } from 'lucide-react';
 import { useOfflineAuth } from '@/hooks/useOfflineAuth';
 import { useLockMode } from '@/contexts/LockModeContext';
 import Image from 'next/image';
@@ -124,15 +124,20 @@ export default function GlobalHeader() {
                                     }
                                 }}
                             >
-                                {isUserAdmin && (
-                                    <UserButton.MenuItems>
+                                <UserButton.MenuItems>
+                                    <UserButton.Link
+                                        label="Contact & Feedback"
+                                        labelIcon={<MessageCircle className="w-4 h-4" />}
+                                        href="/contact"
+                                    />
+                                    {isUserAdmin && (
                                         <UserButton.Link
                                             label="Admin"
                                             labelIcon={<Shield className="w-4 h-4" />}
                                             href="/admin"
                                         />
-                                    </UserButton.MenuItems>
-                                )}
+                                    )}
+                                </UserButton.MenuItems>
                             </UserButton>
                         </SignedIn>
                         <SignedOut>

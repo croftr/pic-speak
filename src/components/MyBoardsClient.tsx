@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Pencil, X, Plus, Sparkles, Layers, Image as ImageIcon, Copy, Loader2, Upload } from 'lucide-react';
+import { Pencil, X, Plus, Sparkles, Layers, Image as ImageIcon, Copy, Loader2, Upload, MessageCircle } from 'lucide-react';
 import { Board } from '@/types';
 import { toast } from 'sonner';
 import { parseBoardExport, importBoard } from '@/lib/board-export';
@@ -685,6 +686,19 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                         </div>
                     </div>
                 )}
+
+                <div className="mt-14 pt-6 border-t border-gray-200/70 dark:border-slate-800 text-center">
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                        Have an idea, question, or want to chat about My Voice Board?{' '}
+                        <Link
+                            href="/contact"
+                            className="inline-flex items-center gap-1 font-semibold text-violet-600 dark:text-violet-400 hover:underline"
+                        >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            Get in touch
+                        </Link>
+                    </p>
+                </div>
             </div>
 
             {/* Cover picker for the create-board form (no cards yet, so upload/AI only) */}

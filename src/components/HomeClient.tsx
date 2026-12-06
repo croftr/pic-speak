@@ -401,6 +401,9 @@ export default function HomeClient({ initialSignedIn }: { initialSignedIn: boole
             <Link href="/about" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
               About
             </Link>
+            <Link href="/contact" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
+              Contact
+            </Link>
             <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors underline underline-offset-4 decoration-slate-300 dark:decoration-slate-700">
               Privacy Policy
             </Link>

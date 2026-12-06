@@ -5,6 +5,7 @@ const isProtectedRoute = createRouteMatcher(["/my-boards(.*)", "/admin(.*)"]);
 const isPublicRoute = createRouteMatcher([
     "/",
     "/about",
+    "/contact",
     "/privacy",
     "/terms",
     "/delete-account",

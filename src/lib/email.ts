@@ -14,6 +14,7 @@ interface EmailOptions {
     to: string;
     subject: string;
     html: string;
+    replyTo?: string;
 }
 
 async function sendEmail(options: EmailOptions): Promise<boolean> {
@@ -30,6 +31,7 @@ async function sendEmail(options: EmailOptions): Promise<boolean> {
             to: options.to,
             subject: options.subject,
             html: options.html,
+            ...(options.replyTo ? { replyTo: options.replyTo } : {}),
         });
 
         if (error) {
@@ -46,7 +48,11 @@ async function sendEmail(options: EmailOptions): Promise<boolean> {
 }
 
 // Email template wrapper
-function emailWrapper(content: string): string {
+function emailWrapper(content: string, footerHtml?: string): string {
+    const defaultFooter = `
+        <p>You're receiving this because you have a public board on My Voice Board.</p>
+        <p>To stop receiving these notifications, edit your board settings.</p>
+    `;
     return `
 <!DOCTYPE html>
 <html>
@@ -64,8 +70,7 @@ function emailWrapper(content: string): string {
         ${content}
     </div>
     <div style="text-align: center; padding: 20px; color: #9ca3af; font-size: 12px;">
-        <p>You're receiving this because you have a public board on My Voice Board.</p>
-        <p>To stop receiving these notifications, edit your board settings.</p>
+        ${footerHtml ?? defaultFooter}
     </div>
 </body>
 </html>
@@ -307,6 +312,47 @@ export async function sendContentReportEmail(params: ContentReportEmailParams): 
         to: params.recipientEmail,
         subject: `[Report] ${typeLabel} flagged: ${params.reason}`,
         html: emailWrapper(content),
+    });
+}
+
+export interface ContactMessageEmailParams {
+    recipientEmail: string;
+    senderName?: string;
+    senderEmail: string;
+    topic: string;
+    message: string;
+    userId?: string | null;
+}
+
+/**
+ * Send a contact form message to the site owner with Reply-To set to the sender.
+ */
+export async function sendContactMessageEmail(params: ContactMessageEmailParams): Promise<boolean> {
+    const displayName = params.senderName?.trim() || 'A My Voice Board user';
+    const formattedMessage = escapeHtml(params.message).replace(/\r?\n/g, '<br />');
+
+    const content = `
+        <h2 style="margin-top: 0; color: #1f2937;">New message from ${escapeHtml(displayName)}</h2>
+        <div style="background: #f9fafb; padding: 16px; border-radius: 12px; border: 1px solid #e5e7eb; margin: 16px 0; font-size: 14px;">
+            <p style="margin: 0 0 6px 0;"><strong>From:</strong> ${escapeHtml(displayName)} &lt;${escapeHtml(params.senderEmail)}&gt;</p>
+            <p style="margin: 0 0 6px 0;"><strong>Topic:</strong> ${escapeHtml(params.topic)}</p>
+            <p style="margin: 0;"><strong>Account:</strong> ${escapeHtml(params.userId || 'Visitor (not signed in)')}</p>
+        </div>
+        <div style="background: #ffffff; padding: 18px; border-radius: 12px; border: 1px solid #e5e7eb; margin: 20px 0; font-size: 15px; color: #1f2937;">
+            ${formattedMessage}
+        </div>
+        <p style="font-size: 13px; color: #6b7280; margin-bottom: 0;">
+            Hit <strong>Reply</strong> in your email client to respond directly to ${escapeHtml(params.senderEmail)}.
+        </p>
+    `;
+
+    const footerHtml = `<p>Sent via the Contact page on <a href="${APP_URL}/contact" style="color: #6366f1;">My Voice Board</a>.</p>`;
+
+    return sendEmail({
+        to: params.recipientEmail,
+        replyTo: params.senderEmail,
+        subject: `[My Voice Board] ${params.topic} from ${displayName}`,
+        html: emailWrapper(content, footerHtml),
     });
 }
 
