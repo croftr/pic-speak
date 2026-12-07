@@ -1,0 +1,117 @@
+name: Daily Backup (Postgres & Blobs -> S3)
+
+on:
+  schedule:
+    # Daily at 03:00 UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: daily-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  backup-postgres:
+    name: Backup Postgres to S3
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_BACKUP_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common ca-certificates
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump Postgres and upload to S3
+        env:
+          POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
+          POSTGRES_URL: ${{ secrets.POSTGRES_URL }}
+          S3_BACKUP_BUCKET: ${{ secrets.S3_BACKUP_BUCKET }}
+        run: |
+          set -euo pipefail
+
+          DB_URL="${POSTGRES_URL_NON_POOLING:-$POSTGRES_URL}"
+          if [ -z "$DB_URL" ]; then
+            echo "Error: Neither POSTGRES_URL_NON_POOLING nor POSTGRES_URL secret is set." >&2
+            exit 1
+          fi
+          if [ -z "$S3_BACKUP_BUCKET" ]; then
+            echo "Error: S3_BACKUP_BUCKET secret is not set." >&2
+            exit 1
+          fi
+
+          TIMESTAMP="$(date -u +%Y-%m-%d_%H%M%SZ)"
+          DUMP_FILE="/tmp/pic-speak-${TIMESTAMP}.dump"
+          S3_KEY="postgres/pic-speak-${TIMESTAMP}.dump"
+          trap 'rm -f "$DUMP_FILE"' EXIT
+
+          # Dump in compressed custom format; keep rate_limit_log schema without ephemeral rows
+          /usr/lib/postgresql/17/bin/pg_dump \
+            --format=custom \
+            --compress=9 \
+            --no-owner \
+            --no-acl \
+            --exclude-table-data=rate_limit_log \
+            --dbname="$DB_URL" \
+            --file="$DUMP_FILE"
+
+          # Verify dump archive integrity before uploading
+          if [ ! -s "$DUMP_FILE" ]; then
+            echo "Error: Dump file is empty." >&2
+            exit 1
+          fi
+          TABLE_COUNT="$(/usr/lib/postgresql/17/bin/pg_restore --list "$DUMP_FILE" | grep -c 'TABLE DATA' || true)"
+
+          aws s3 cp "$DUMP_FILE" "s3://${S3_BACKUP_BUCKET}/${S3_KEY}" \
+            --sse AES256 \
+            --no-progress
+
+          FILE_SIZE="$(du -h "$DUMP_FILE" | cut -f1)"
+          {
+            echo "### Postgres Backup"
+            echo "- **S3 object:** \`s3://${S3_BACKUP_BUCKET}/${S3_KEY}\`"
+            echo "- **Compressed size:** ${FILE_SIZE}"
+            echo "- **Tables with data archived:** ${TABLE_COUNT}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  backup-blobs:
+    name: Sync Vercel Blobs to S3
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_BACKUP_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Incremental sync Vercel Blob -> S3
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          S3_BACKUP_BUCKET: ${{ secrets.S3_BACKUP_BUCKET }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: npx tsx scripts/backup-blobs.ts --summary-file="$GITHUB_STEP_SUMMARY"
