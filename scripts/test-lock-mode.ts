@@ -25,15 +25,15 @@ async function main() {
         console.log('2. Loading the starter board ...');
         await page.goto(BOARD_URL, { waitUntil: 'load' });
         await page.waitForSelector('a[href="/my-boards"], a[href="/"]');
-        const lockButton = page.locator('button[aria-label="Lock board for child use"]');
+        const lockButton = page.getByRole('button', { name: 'Lock board for child use' });
         await lockButton.waitFor({ state: 'visible', timeout: 10_000 });
         console.log('   OK — normal chrome and lock button visible');
 
         console.log('3. Clicking lock button ...');
         await lockButton.click();
-        const unlockButton = page.locator('button[aria-label="Unlock board"]');
+        const unlockButton = page.getByRole('button', { name: 'Unlock board' });
         await unlockButton.waitFor({ state: 'visible', timeout: 10_000 });
-        const headerGone = await page.locator('a[href="/my-boards"]').count();
+        const headerGone = await page.locator('a[href="/my-boards"]:visible').count();
         if (headerGone !== 0) {
             throw new Error('GlobalHeader still present after locking');
         }
@@ -80,7 +80,7 @@ async function main() {
         if (wrongValue === undefined) throw new Error('no wrong-answer option found');
         if (!(await clickOption(wrongValue))) throw new Error('failed to click wrong answer');
         await page.waitForTimeout(200);
-        const stillLocked = await page.locator('button[aria-label="Unlock board"]').count();
+        const stillLocked = await unlockButton.count();
         if (stillLocked === 0) {
             throw new Error('board unlocked after wrong answer');
         }
@@ -105,7 +105,7 @@ async function main() {
         if (!page.url().includes('/board/starter-template')) {
             throw new Error(`back navigation escaped the board: ${page.url()}`);
         }
-        const stillLockedAfterBack = await page.locator('button[aria-label="Unlock board"]').count();
+        const stillLockedAfterBack = await unlockButton.count();
         if (stillLockedAfterBack === 0) {
             throw new Error('lock UI gone after back navigation');
         }
@@ -117,7 +117,7 @@ async function main() {
 
         console.log('9. Reloading while locked ...');
         await page.reload({ waitUntil: 'load' });
-        await page.locator('button[aria-label="Unlock board"]').waitFor({ state: 'visible', timeout: 10_000 });
+        await unlockButton.waitFor({ state: 'visible', timeout: 10_000 });
         console.log('   OK — lock state restored after reload');
 
         // Regression check: a stale `mvb:locked-board` in sessionStorage (e.g. the

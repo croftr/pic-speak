@@ -24,7 +24,11 @@ async function main() {
 
         console.log('2. Loading the starter board ...');
         await page.goto(BOARD_URL, { waitUntil: 'load' });
-        const toggleButton = page.locator('button[aria-label="Toggle sentence builder"]');
+        // Use ARIA role locators rather than raw CSS attribute selectors: React 19
+        // streaming SSR briefly keeps the pending Suspense buffer (`<div hidden id="S:0">`)
+        // in the DOM until `$RV` flushes, which trips strict mode on raw CSS selectors
+        // even though the hidden copy is invisible and out of the accessibility tree.
+        const toggleButton = page.getByRole('button', { name: 'Toggle sentence builder' });
         await toggleButton.waitFor({ state: 'visible', timeout: 10_000 });
         console.log('   OK — sentence toggle visible');
 
@@ -35,7 +39,7 @@ async function main() {
         console.log('   OK — strip and empty hint appeared');
 
         console.log('4. Tapping cards to build a sentence ...');
-        const cards = page.locator('[data-card-id]');
+        const cards = page.locator('[data-card-id]:visible');
         const cardCount = await cards.count();
         if (cardCount < 2) throw new Error('starter board needs at least 2 cards for this test');
 
@@ -97,11 +101,11 @@ async function main() {
         console.log('   OK — strip empty again');
 
         console.log('11. Locking the board ...');
-        const lockButton = page.locator('button[aria-label="Lock board for child use"]');
+        const lockButton = page.getByRole('button', { name: 'Lock board for child use' });
         await lockButton.click();
-        const unlockButton = page.locator('button[aria-label="Unlock board"]');
+        const unlockButton = page.getByRole('button', { name: 'Unlock board' });
         await unlockButton.waitFor({ state: 'visible', timeout: 10_000 });
-        const lockedToggle = page.locator('button[aria-label="Toggle sentence builder"]');
+        const lockedToggle = page.getByRole('button', { name: 'Toggle sentence builder' });
         await lockedToggle.waitFor({ state: 'visible', timeout: 5_000 });
         console.log('   OK — sentence toggle present while locked');
 
