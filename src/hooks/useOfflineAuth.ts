@@ -36,10 +36,14 @@ export function useOfflineAuth(): { isSignedIn: boolean } {
                 setRememberedOffline(false);
                 return;
             }
-            // Clerk unavailable or unable to confirm the session (offline).
-            setRememberedOffline(
-                !navigator.onLine && localStorage.getItem(STORAGE_KEY) === '1'
-            );
+            // Clerk hasn't loaded yet (offline, flaky connection, or still
+            // initializing) or reported signed-out while offline — trust the
+            // remembered signed-in flag until Clerk definitively confirms
+            // signed-out while online. Relying solely on `!navigator.onLine`
+            // breaks on captive portals, dead routers, and Chromium SW reloads
+            // where `navigator.onLine` stays `true` even though Clerk's
+            // network requests fail.
+            setRememberedOffline(localStorage.getItem(STORAGE_KEY) === '1');
         };
 
         evaluate();

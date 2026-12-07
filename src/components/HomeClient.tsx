@@ -133,8 +133,9 @@ export default function HomeClient({ initialSignedIn }: { initialSignedIn: boole
   const { isSignedIn: liveSignedIn } = useOfflineAuth();
   // The server already decided which hero variant to render — trusting its
   // answer until clerk-js finishes loading keeps the initial HTML stable
-  // (no signed-out → signed-in hero swap, which showed up as CLS).
-  const isSignedIn = isLoaded ? liveSignedIn : initialSignedIn;
+  // (no signed-out → signed-in hero swap, which showed up as CLS). When
+  // Clerk can't load offline, still honor the remembered offline auth state.
+  const isSignedIn = isLoaded ? liveSignedIn : (initialSignedIn || liveSignedIn);
   // May be null while Clerk loads or offline — greeting falls back to a
   // nameless "Welcome back" in that case.
   const { user } = useUser();
