@@ -152,7 +152,7 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
         if (isCloningBoard) return;
         setIsCloningBoard(true);
         const targetName = boardId === 'starter-template'
-            ? 'My First Board'
+            ? undefined
             : isStarterBoard
                 ? board.name
                 : `${board.name} copy`;
@@ -187,7 +187,7 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
     const handleRememberCloneBeforeSignIn = () => {
         try {
             const targetName = boardId === 'starter-template'
-                ? 'My First Board'
+                ? undefined
                 : isStarterBoard
                     ? board.name
                     : `${board.name} copy`;

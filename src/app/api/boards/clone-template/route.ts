@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { auth, clerkClient } from '@clerk/nextjs/server';
-import { addBoard, getCards, batchAddCards, getBoard, getBoardCount } from '@/lib/storage';
+import { addBoard, getCards, batchAddCards, getBoard, getUserBoardNames } from '@/lib/storage';
 import { Board, Card } from '@/types';
 import { getMaxBoardsPerUser, getMaxCardsPerBoard } from '@/lib/limits';
-import { validateCoverImageUrl } from '@/lib/validation';
+import { validateCoverImageUrl, validateStringLength } from '@/lib/validation';
+import { getDefaultBoardName } from '@/lib/board-naming';
 
 export async function POST(request: Request) {
     const { userId } = await auth();
@@ -16,9 +17,9 @@ export async function POST(request: Request) {
         const body = await request.json();
         const { templateBoardId, newBoardName, newBoardDesc, coverImageUrl } = body;
 
-        if (!templateBoardId || !newBoardName) {
+        if (!templateBoardId) {
             return NextResponse.json(
-                { error: 'Template board ID and new board name are required' },
+                { error: 'Template board ID is required' },
                 { status: 400 }
             );
         }
@@ -30,14 +31,22 @@ export async function POST(request: Request) {
             }
         }
 
-        // Check board limit
+        // Check board limit and gather existing names for default naming
         const maxBoards = await getMaxBoardsPerUser();
-        const boardCount = await getBoardCount(userId);
-        if (boardCount >= maxBoards) {
+        const existingBoardNames = await getUserBoardNames(userId);
+        if (existingBoardNames.length >= maxBoards) {
             return NextResponse.json(
                 { error: `Maximum number of boards (${maxBoards}) reached` },
                 { status: 403 }
             );
+        }
+
+        const rawName = typeof newBoardName === 'string' ? newBoardName.trim() : '';
+        const resolvedName = rawName || getDefaultBoardName(existingBoardNames);
+
+        const nameError = validateStringLength(resolvedName, 100, 'Board name');
+        if (nameError) {
+            return NextResponse.json({ error: nameError }, { status: 400 });
         }
 
         // Get template board to verify it exists
@@ -85,7 +94,7 @@ export async function POST(request: Request) {
         const newBoard: Board = {
             id: newBoardId,
             userId,
-            name: newBoardName,
+            name: resolvedName,
             description: newBoardDesc || `Based on ${templateBoard.name}`,
             createdAt: new Date().toISOString(),
             isPublic: false,

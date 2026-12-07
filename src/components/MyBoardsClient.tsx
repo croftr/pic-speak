@@ -7,6 +7,7 @@ import { Pencil, X, Plus, Sparkles, Layers, Image as ImageIcon, Copy, Loader2, U
 import { Board } from '@/types';
 import { toast } from 'sonner';
 import { parseBoardExport, importBoard } from '@/lib/board-export';
+import { getDefaultBoardName } from '@/lib/board-naming';
 import BoardCoverPicker from './BoardCoverPicker';
 import BoardCoverBanner from './BoardCoverBanner';
 
@@ -33,6 +34,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
     const [newBoardCover, setNewBoardCover] = useState<string | null>(null);
     const [showCoverPicker, setShowCoverPicker] = useState(false);
     const [selectedTemplateBoardId, setSelectedTemplateBoardId] = useState<string>('');
+    const defaultBoardName = getDefaultBoardName(boards.map((b) => b.name));
 
     // Combine system templates and public boards for template selection
     const availableTemplates = [...templateBoards, ...publicBoards.filter(pb =>
@@ -62,7 +64,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
 
     const handleQuickCloneTemplate = async (
         templateBoardId: string,
-        newBoardName: string,
+        newBoardName?: string,
         newBoardDesc?: string,
         coverImageUrl?: string
     ) => {
@@ -74,7 +76,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     templateBoardId,
-                    newBoardName,
+                    newBoardName: newBoardName?.trim() || undefined,
                     newBoardDesc: newBoardDesc || '',
                     coverImageUrl: coverImageUrl || undefined,
                 }),
@@ -110,7 +112,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                 newBoardDesc?: string;
                 coverImageUrl?: string;
             };
-            if (pending?.templateBoardId && pending?.newBoardName) {
+            if (pending?.templateBoardId) {
                 const { templateBoardId, newBoardName, newBoardDesc, coverImageUrl } = pending;
                 queueMicrotask(() => {
                     handleQuickCloneTemplate(
@@ -185,8 +187,8 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
 
     const handleCreateBoard = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!newBoardName.trim()) return;
 
+        const resolvedName = newBoardName.trim() || undefined;
         setIsCreating(true);
         try {
             // If a template is selected, use the clone-template endpoint
@@ -196,7 +198,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         templateBoardId: selectedTemplateBoardId,
-                        newBoardName: newBoardName,
+                        newBoardName: resolvedName,
                         newBoardDesc: newBoardDesc,
                         coverImageUrl: newBoardCover || undefined
                     })
@@ -216,7 +218,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        name: newBoardName,
+                        name: resolvedName,
                         description: newBoardDesc,
                         coverImageUrl: newBoardCover || undefined
                     })
@@ -341,15 +343,17 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                             </div>
                             <form onSubmit={handleCreateBoard} className="space-y-4">
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5">Board name</label>
+                                    <label className="block text-sm font-semibold mb-1.5">Board name <span className="font-normal text-gray-400">(optional)</span></label>
                                     <input
                                         type="text"
-                                        required
                                         value={newBoardName}
                                         onChange={(e) => setNewBoardName(e.target.value)}
                                         className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-slate-800 focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none transition-all"
                                         placeholder="e.g. Morning Routine, Snack Time"
                                     />
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        Leave blank to name it &ldquo;{defaultBoardName}&rdquo;.
+                                    </p>
                                 </div>
                                 <div>
                                     <label className="block text-sm font-semibold mb-1.5">Description <span className="font-normal text-gray-400">(optional)</span></label>
@@ -436,7 +440,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isCreating || !newBoardName.trim()}
+                                        disabled={isCreating}
                                         className="px-8 py-3 bg-primary text-primary-foreground font-bold rounded-xl hover:bg-primary/90 disabled:opacity-50 transition-colors shadow-lg shadow-primary/20 touch-manipulation"
                                     >
                                         {isCreating ? 'Creating...' : selectedTemplateBoardId ? 'Create from Template' : 'Create Board'}
@@ -520,7 +524,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                                                 templateBoards[0];
                                             handleQuickCloneTemplate(
                                                 starter.id,
-                                                starter.id === 'starter-template' ? 'My First Board' : starter.name,
+                                                starter.id === 'starter-template' ? undefined : starter.name,
                                                 starter.description,
                                                 starter.coverImageUrl
                                             );
@@ -664,7 +668,7 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                                             onClick={() => {
                                                 handleQuickCloneTemplate(
                                                     template.id,
-                                                    template.id === 'starter-template' ? 'My First Board' : template.name,
+                                                    template.id === 'starter-template' ? undefined : template.name,
                                                     template.description,
                                                     template.coverImageUrl
                                                 );

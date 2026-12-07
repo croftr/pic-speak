@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getBoards, addBoard, getBoardCount } from '@/lib/storage';
+import { getBoards, addBoard, getUserBoardNames } from '@/lib/storage';
 import { Board } from '@/types';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { validateStringLength, validateCoverImageUrl } from '@/lib/validation';
+import { getDefaultBoardName } from '@/lib/board-naming';
 import { getMaxBoardsPerUser } from '@/lib/limits';
 
 export async function GET() {
@@ -39,24 +40,20 @@ export async function POST(request: Request) {
         const body = await request.json();
         const { name, description, coverImageUrl } = body;
 
-        // Check board limit
+        // Check board limit and gather existing names for default naming
         const maxBoards = await getMaxBoardsPerUser();
-        const boardCount = await getBoardCount(userId);
-        if (boardCount >= maxBoards) {
+        const existingBoardNames = await getUserBoardNames(userId);
+        if (existingBoardNames.length >= maxBoards) {
             return NextResponse.json(
                 { error: `Maximum number of boards (${maxBoards}) reached` },
                 { status: 403 }
             );
         }
 
-        if (!name) {
-            return NextResponse.json(
-                { error: 'Name is required' },
-                { status: 400 }
-            );
-        }
+        const rawName = typeof name === 'string' ? name.trim() : '';
+        const resolvedName = rawName || getDefaultBoardName(existingBoardNames);
 
-        const nameError = validateStringLength(name, 100, 'Board name');
+        const nameError = validateStringLength(resolvedName, 100, 'Board name');
         if (nameError) {
             return NextResponse.json({ error: nameError }, { status: 400 });
         }
@@ -91,7 +88,7 @@ export async function POST(request: Request) {
         const newBoard: Board = {
             id: crypto.randomUUID(),
             userId,
-            name,
+            name: resolvedName,
             description: description || '',
             createdAt: new Date().toISOString(),
             creatorName,

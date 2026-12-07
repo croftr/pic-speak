@@ -933,6 +933,22 @@ export async function getBoardCount(userId: string): Promise<number> {
     }
 }
 
+export async function getUserBoardNames(userId: string): Promise<string[]> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<{ name: string }>(
+            'SELECT name FROM boards WHERE user_id = $1',
+            [userId]
+        );
+        return result.rows.map((row) => row.name);
+    } catch (error) {
+        logger.error('Error fetching board names', error, { userId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
 export async function getBoards(userId: string): Promise<Board[]> {
     const client = await getDbClient();
     try {
