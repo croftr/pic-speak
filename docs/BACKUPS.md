@@ -7,9 +7,9 @@ Automated daily backups copy both **Postgres** (boards, cards, likes, comments, 
 A GitHub Actions workflow (`.github/workflows/backup.yml`) runs **daily at 03:00 UTC** (and can be triggered manually anytime from the Actions tab):
 
 1. **Postgres job (`backup-postgres`)**
-   - Uses PostgreSQL 17 `pg_dump` (custom compressed format `-Fc`) against the direct Prisma Postgres endpoint.
-   - Verifies archive readability with `pg_restore --list` before uploading.
-   - Uploads to `s3://<bucket>/postgres/pic-speak-YYYY-MM-DD_HHMMSSZ.dump` (server-side encrypted with SSE-S3).
+   - Uses PostgreSQL 17 `pg_dump` (custom compressed format `-Fc`, `--schema=public`) against the direct Prisma Postgres endpoint, excluding Prisma-specific internals (`ppg` schema and `prisma_postgres` extension) so dumps are 100% portable to any Postgres provider.
+   - Automatically performs a **live `pg_restore` drill** into an ephemeral `postgres:17-alpine` container (with `--exit-on-error`), checks table row counts and foreign-key integrity, and logs the verified counts in the GitHub Actions job summary.
+   - Uploads the verified dump to `s3://<bucket>/postgres/pic-speak-YYYY-MM-DD_HHMMSSZ.dump` (server-side encrypted with SSE-S3).
    - S3 Lifecycle rule automatically deletes Postgres dumps older than **30 days**.
 2. **Blob job (`backup-blobs`)**
    - Runs `scripts/backup-blobs.ts` for an **incremental, append-only** sync.
@@ -146,9 +146,11 @@ Because `blobs/files/` in S3 is append-only, deleted media remains in S3:
 
 ---
 
-## Testing Your Backups (Recommended Once After Setup)
+## Automated & Manual Restore Verification
 
-A backup isn't truly verified until you've tested a restore once:
+Every run of `.github/workflows/backup.yml` automatically restores the fresh `.dump` into a clean `postgres:17-alpine` container (`pg_restore --exit-on-error`), checks row counts for every `public` table, and asserts zero orphaned cards before uploading to S3.
+
+If you ever want to test restoring an older dump downloaded from S3 manually:
 
 1. Spin up a throwaway local Postgres 17 container (`docker run --rm -e POSTGRES_PASSWORD=test -p 5439:5432 postgres:17`) or a temporary branch/free DB.
 2. Download your latest `.dump` from S3 and run `pg_restore` into that throwaway DB.
