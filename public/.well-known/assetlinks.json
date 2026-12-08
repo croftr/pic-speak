@@ -1,8 +1,13 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "com.myvoiceboard.app",
-        "sha256_cert_fingerprints": ["9A:96:11:9E:F0:6B:96:78:4A:FA:89:9B:75:17:72:97:2B:57:C2:15:DB:67:79:9F:1D:32:8A:0A:33:82:0F:FA"]
-      }
-    }]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.myvoiceboard.app",
+      "sha256_cert_fingerprints": [
+        "11:7E:43:A6:17:28:B6:73:3F:41:B1:F9:9F:A0:FA:51:F5:B6:12:F2:E9:C7:BD:1A:4A:C0:18:29:45:E0:EE:41",
+        "9A:96:11:9E:F0:6B:96:78:4A:FA:89:9B:75:17:72:97:2B:57:C2:15:DB:67:79:9F:1D:32:8A:0A:33:82:0F:FA"
+      ]
+    }
+  }
+]
