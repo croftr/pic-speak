@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { batchAddCards, getBoard, getCardLabels, getCardCount } from '@/lib/storage';
+import { getBoardAccess } from '@/lib/board-access';
 import { Card, BatchCardInput } from '@/types';
 import { validateColor } from '@/lib/validation';
 import { getMaxCardsPerBoard } from '@/lib/limits';
@@ -30,9 +31,10 @@ export async function POST(request: Request) {
             );
         }
 
-        // Verify user owns the board (retry on not found to handle replica lag)
+        // Verify user can edit the board (retry on not found to handle replica lag)
         const board = await getBoard(boardId, true);
-        if (!board || board.userId !== userId) {
+        const access = await getBoardAccess(board, userId, { checkAdmin: true });
+        if (!board || !access.canEdit) {
             return new NextResponse("Unauthorized", { status: 403 });
         }
 

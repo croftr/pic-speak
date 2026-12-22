@@ -6,7 +6,7 @@ import { Board } from '@/types';
 import { useSettings } from '@/contexts/SettingsContext';
 import {
     Upload, ArrowLeft, Loader2, Trash2,
-    Share2, Check,
+    Share2, Check, Pencil, Users,
     Grid3X3, Grid2X2, LayoutGrid, Layers, ChevronDown, ChevronUp, Settings, LockOpen,
     Image as ImageIcon, Printer, Download, MessageSquarePlus
 } from 'lucide-react';
@@ -14,6 +14,10 @@ import {
 interface BoardToolbarProps {
     board: Board;
     isEditing: boolean;
+    canManageSharing: boolean;
+    canEditBoard: boolean;
+    canDeleteBoard: boolean;
+    shareCount?: number;
     editName: string;
     setEditName: (name: string) => void;
     editDesc: string;
@@ -24,6 +28,7 @@ interface BoardToolbarProps {
     onSave: () => void;
     onDelete: () => void;
     onShare: () => void;
+    onOpenShareModal?: () => void;
     isCopied: boolean;
     onBatchUpload: () => void;
     onMergeBoard: () => void;
@@ -41,6 +46,10 @@ interface BoardToolbarProps {
 export default function BoardToolbar({
     board,
     isEditing,
+    canManageSharing,
+    canEditBoard,
+    canDeleteBoard,
+    shareCount = 0,
     editName,
     setEditName,
     editDesc,
@@ -51,6 +60,7 @@ export default function BoardToolbar({
     onSave,
     onDelete,
     onShare,
+    onOpenShareModal,
     isCopied,
     onBatchUpload,
     onMergeBoard,
@@ -174,14 +184,28 @@ export default function BoardToolbar({
                                 <span className="hidden sm:inline">Export backup</span>
                                 <span className="sm:hidden">Export</span>
                             </button>
-                            <button
-                                onClick={onDelete}
-                                className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors touch-manipulation ml-auto"
-                            >
-                                <Trash2 className="w-4 h-4" />
-                                <span className="hidden sm:inline">Delete Board</span>
-                                <span className="sm:hidden">Delete</span>
-                            </button>
+                            {canManageSharing && onOpenShareModal && (
+                                <button
+                                    onClick={onOpenShareModal}
+                                    className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition-colors touch-manipulation"
+                                >
+                                    <Users className="w-4 h-4" />
+                                    <span className="hidden sm:inline">
+                                        Share{shareCount > 0 ? ` (${shareCount})` : ''}
+                                    </span>
+                                    <span className="sm:hidden">Share</span>
+                                </button>
+                            )}
+                            {canDeleteBoard && (
+                                <button
+                                    onClick={onDelete}
+                                    className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors touch-manipulation ml-auto"
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                    <span className="hidden sm:inline">Delete Board</span>
+                                    <span className="sm:hidden">Delete</span>
+                                </button>
+                            )}
                         </div>
                     </div>
                 ) : (
@@ -200,8 +224,33 @@ export default function BoardToolbar({
                             </h1>
                         </div>
                         <div className="flex items-center gap-1">
-                            {/* Share button - show for public boards */}
-                            {board?.isPublic && (
+                            {/* Edit button for owners, admins, and shared editors */}
+                            {canEditBoard && (
+                                <Link
+                                    href={`/board/${board?.id}?edit=true`}
+                                    className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors touch-manipulation"
+                                    aria-label="Edit board"
+                                    title="Edit board"
+                                >
+                                    <Pencil className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+                                </Link>
+                            )}
+                            {/* Share button - opens Share modal for owners/admins, copies link for public viewers */}
+                            {canManageSharing && onOpenShareModal ? (
+                                <button
+                                    onClick={onOpenShareModal}
+                                    className="relative p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors touch-manipulation"
+                                    aria-label="Share board"
+                                    title="Share board"
+                                >
+                                    <Share2 className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+                                    {shareCount > 0 && (
+                                        <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                                            {shareCount}
+                                        </span>
+                                    )}
+                                </button>
+                            ) : board?.isPublic ? (
                                 <button
                                     onClick={onShare}
                                     className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors touch-manipulation"
@@ -213,7 +262,7 @@ export default function BoardToolbar({
                                         <Share2 className="w-5 h-5 text-gray-500 dark:text-gray-400" />
                                     )}
                                 </button>
-                            )}
+                            ) : null}
                             {/* Print the board as physical cards */}
                             <Link
                                 href={`/board/${board?.id}/print`}
@@ -299,31 +348,57 @@ export default function BoardToolbar({
                             />
                         </div>
 
-                        {/* Public Toggle - Compact */}
-                        <label className="flex items-center gap-3 p-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
-                            <input
-                                type="checkbox"
-                                checked={isPublic}
-                                onChange={(e) => setIsPublic(e.target.checked)}
-                                className="w-4 h-4 rounded border-2 border-gray-300 dark:border-gray-600 text-primary focus:ring-primary focus:ring-2 cursor-pointer flex-shrink-0"
-                            />
-                            <div className="flex-1 min-w-0">
-                                <span className="block text-sm font-medium text-gray-900 dark:text-white">Public Board</span>
-                                <span className="block text-xs text-gray-500 dark:text-gray-400">Share with anyone via link</span>
+                        {/* Public Toggle & Sharing - Owner/Admin only */}
+                        {canManageSharing && (
+                            <div className="space-y-2">
+                                <label className="flex items-center gap-3 p-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+                                    <input
+                                        type="checkbox"
+                                        checked={isPublic}
+                                        onChange={(e) => setIsPublic(e.target.checked)}
+                                        className="w-4 h-4 rounded border-2 border-gray-300 dark:border-gray-600 text-primary focus:ring-primary focus:ring-2 cursor-pointer flex-shrink-0"
+                                    />
+                                    <div className="flex-1 min-w-0">
+                                        <span className="block text-sm font-medium text-gray-900 dark:text-white">Public Board</span>
+                                        <span className="block text-xs text-gray-500 dark:text-gray-400">Share with anyone via link</span>
+                                    </div>
+                                    {isPublic && (
+                                        <button
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                onShare();
+                                            }}
+                                            className="p-1.5 text-primary hover:bg-primary/10 rounded-md transition-colors flex-shrink-0"
+                                            title="Copy share link"
+                                        >
+                                            {isCopied ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+                                        </button>
+                                    )}
+                                </label>
+                                {onOpenShareModal && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenShareModal}
+                                        className="w-full flex items-center justify-between gap-2 p-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors text-left"
+                                    >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <Users className="w-4 h-4 text-primary flex-shrink-0" />
+                                            <div className="min-w-0">
+                                                <span className="block text-sm font-medium text-gray-900 dark:text-white">
+                                                    Share with specific people
+                                                </span>
+                                                <span className="block text-xs text-gray-500 dark:text-gray-400">
+                                                    {shareCount > 0
+                                                        ? `Shared with ${shareCount} ${shareCount === 1 ? 'person' : 'people'}`
+                                                        : 'Invite individuals by email (read-only or full edit)'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span className="text-xs font-semibold text-primary flex-shrink-0">Manage</span>
+                                    </button>
+                                )}
                             </div>
-                            {isPublic && (
-                                <button
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        onShare();
-                                    }}
-                                    className="p-1.5 text-primary hover:bg-primary/10 rounded-md transition-colors flex-shrink-0"
-                                    title="Copy share link"
-                                >
-                                    {isCopied ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
-                                </button>
-                            )}
-                        </label>
+                        )}
 
                         {/* Cover Image */}
                         <div>

@@ -66,6 +66,19 @@ CREATE TABLE IF NOT EXISTS board_comments (
     is_edited BOOLEAN DEFAULT FALSE
 );
 
+-- Board shares (named individual sharing)
+CREATE TABLE IF NOT EXISTS board_shares (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+    shared_with_email TEXT NOT NULL,
+    shared_with_user_id TEXT,
+    role TEXT NOT NULL DEFAULT 'viewer' CHECK (role IN ('viewer', 'editor')),
+    shared_by_user_id TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    accepted_at TIMESTAMP WITH TIME ZONE,
+    UNIQUE (board_id, shared_with_email)
+);
+
 -- App-wide settings (key-value store for admin-configurable values)
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
@@ -82,3 +95,6 @@ CREATE INDEX IF NOT EXISTS idx_board_likes_board_id ON board_likes(board_id);
 CREATE INDEX IF NOT EXISTS idx_board_likes_user_id ON board_likes(user_id);
 CREATE INDEX IF NOT EXISTS idx_board_comments_board_id ON board_comments(board_id);
 CREATE INDEX IF NOT EXISTS idx_board_comments_user_id ON board_comments(user_id);
+CREATE INDEX IF NOT EXISTS idx_board_shares_board_id ON board_shares(board_id);
+CREATE INDEX IF NOT EXISTS idx_board_shares_user_id ON board_shares(shared_with_user_id);
+CREATE INDEX IF NOT EXISTS idx_board_shares_email ON board_shares(shared_with_email);

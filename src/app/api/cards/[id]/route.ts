@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCard, deleteCard, updateCard, getBoard, getCardLabels, getBlobUrlsStillInUse } from '@/lib/storage';
 import { del } from '@vercel/blob';
 import { auth } from '@clerk/nextjs/server';
-import { checkIsAdmin } from '@/lib/admin';
+import { getBoardAccess } from '@/lib/board-access';
 import { validateStringLength, validateColor } from '@/lib/validation';
 import { logger } from '@/lib/logger';
 
@@ -26,12 +26,9 @@ export async function PUT(
         }
 
         const board = await getBoard(existingCard.boardId);
-        const isOwner = board && board.userId === userId;
+        const access = await getBoardAccess(board, userId, { checkAdmin: true });
 
-        // Owners don't need the admin check — it costs a Clerk API call
-        const isAdmin = board && !isOwner ? await checkIsAdmin() : false;
-
-        if (!board || (!isOwner && !isAdmin)) {
+        if (!board || !access.canEdit) {
             return new NextResponse("Unauthorized Access to Board", { status: 403 });
         }
 
@@ -85,12 +82,11 @@ export async function PUT(
             }
         }
 
-        // If moving to a different board, verify user owns the destination board
+        // If moving to a different board, verify user can edit the destination board
         if (boardId && boardId !== existingCard.boardId) {
             const destinationBoard = await getBoard(boardId);
-            const isDestinationOwner = destinationBoard && destinationBoard.userId === userId;
-            const isAdmin = destinationBoard && !isDestinationOwner ? await checkIsAdmin() : false;
-            if (!destinationBoard || (!isDestinationOwner && !isAdmin)) {
+            const destAccess = await getBoardAccess(destinationBoard, userId, { checkAdmin: true });
+            if (!destinationBoard || !destAccess.canEdit) {
                 return new NextResponse("Unauthorized Access to Destination Board", { status: 403 });
             }
 
@@ -149,10 +145,9 @@ export async function DELETE(
         }
 
         const board = await getBoard(card.boardId);
-        const isOwner = board && board.userId === userId;
-        const isAdmin = board && !isOwner ? await checkIsAdmin() : false;
+        const access = await getBoardAccess(board, userId, { checkAdmin: true });
 
-        if (!board || (!isOwner && !isAdmin)) {
+        if (!board || !access.canEdit) {
             return new NextResponse("Unauthorized Access to Board", { status: 403 });
         }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { addBoard, getCards, batchAddCards, getBoard, getUserBoardNames } from '@/lib/storage';
+import { getBoardAccess } from '@/lib/board-access';
 import { Board, Card } from '@/types';
 import { getMaxBoardsPerUser, getMaxCardsPerBoard } from '@/lib/limits';
 import { validateCoverImageUrl, validateStringLength } from '@/lib/validation';
@@ -58,9 +59,12 @@ export async function POST(request: Request) {
             );
         }
 
-        // Only system templates, public boards, and the user's own boards can be cloned
+        // System templates, public boards, own boards, and boards shared with the user can be cloned
         const isOwnBoard = templateBoard.userId === userId;
-        if (!isOwnBoard && !templateBoard.isPublic && templateBoard.userId !== 'system') {
+        const access = templateBoard.userId === 'system'
+            ? { canView: true }
+            : await getBoardAccess(templateBoard, userId);
+        if (!isOwnBoard && templateBoard.userId !== 'system' && !access.canView) {
             return NextResponse.json(
                 { error: 'Template board not found' },
                 { status: 404 }

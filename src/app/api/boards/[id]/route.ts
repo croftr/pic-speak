@@ -4,6 +4,7 @@ import type { Board } from '@/types';
 import { del } from '@vercel/blob';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { checkIsAdmin } from '@/lib/admin';
+import { getBoardAccess } from '@/lib/board-access';
 import { validateStringLength, validateCoverImageUrl } from '@/lib/validation';
 import { logger } from '@/lib/logger';
 
@@ -23,14 +24,11 @@ export async function GET(
         return new NextResponse("Board not found", { status: 404 });
     }
 
-    // Allow access if board is public or user is the owner or admin
+    // Allow access if board is public, shared with the user, or user is owner/admin
     const { userId } = await auth();
-    if (!board.isPublic && board.userId !== userId) {
-        // Only fall back to the admin check (a Clerk API call) when needed
-        const isAdmin = await checkIsAdmin();
-        if (!isAdmin) {
-            return new NextResponse("Unauthorized", { status: 403 });
-        }
+    const access = await getBoardAccess(board, userId);
+    if (!access.canView) {
+        return new NextResponse("Unauthorized", { status: 403 });
     }
 
     // Cache public boards longer than private boards
@@ -62,10 +60,9 @@ export async function PUT(
         return NextResponse.json({ error: 'Failed to update board' }, { status: 500 });
     }
 
-    const isOwner = existingBoard && existingBoard.userId === userId;
-    const isAdmin = existingBoard && !isOwner ? await checkIsAdmin() : false;
+    const access = await getBoardAccess(existingBoard, userId);
 
-    if (!existingBoard || (!isOwner && !isAdmin)) {
+    if (!existingBoard || !access.canEdit) {
         return new NextResponse("Unauthorized", { status: 403 });
     }
 
@@ -76,6 +73,13 @@ export async function PUT(
     try {
         const body = await request.json();
         const { name, description, isPublic, emailNotificationsEnabled, coverImageUrl } = body;
+
+        // Only board owners and admins can change public visibility or owner notification preferences
+        const canChangeVisibility = access.isOwner || access.isAdmin;
+        const resolvedIsPublic = canChangeVisibility && isPublic !== undefined ? isPublic : existingBoard.isPublic;
+        const resolvedEmailNotifications = canChangeVisibility && emailNotificationsEnabled !== undefined
+            ? emailNotificationsEnabled
+            : existingBoard.emailNotificationsEnabled;
 
         if (name) {
             const nameError = validateStringLength(name, 100, 'Board name');
@@ -101,7 +105,7 @@ export async function PUT(
 
         // Determine if we need to fetch user email (when making board public for the first time)
         let ownerEmail = existingBoard.ownerEmail;
-        const isBecomingPublic = isPublic === true && !existingBoard.isPublic;
+        const isBecomingPublic = resolvedIsPublic === true && !existingBoard.isPublic;
 
         if (isBecomingPublic && !ownerEmail) {
             // Fetch user's email from Clerk when making board public
@@ -119,11 +123,9 @@ export async function PUT(
             ...existingBoard,
             name: name || existingBoard.name,
             description: description !== undefined ? description : existingBoard.description,
-            isPublic: isPublic !== undefined ? isPublic : existingBoard.isPublic,
+            isPublic: resolvedIsPublic,
             ownerEmail,
-            emailNotificationsEnabled: emailNotificationsEnabled !== undefined
-                ? emailNotificationsEnabled
-                : existingBoard.emailNotificationsEnabled,
+            emailNotificationsEnabled: resolvedEmailNotifications,
             coverImageUrl: coverImageUrl !== undefined
                 ? (coverImageUrl || undefined)
                 : existingBoard.coverImageUrl

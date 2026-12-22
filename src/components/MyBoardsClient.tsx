@@ -3,24 +3,34 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Pencil, X, Plus, Sparkles, Layers, Image as ImageIcon, Copy, Loader2, Upload, MessageCircle } from 'lucide-react';
-import { Board } from '@/types';
+import { Pencil, X, Plus, Sparkles, Layers, Image as ImageIcon, Copy, Loader2, Upload, MessageCircle, Users, LogOut } from 'lucide-react';
+import { Board, BoardShareRole } from '@/types';
 import { toast } from 'sonner';
 import { parseBoardExport, importBoard } from '@/lib/board-export';
 import { getDefaultBoardName } from '@/lib/board-naming';
 import BoardCoverPicker from './BoardCoverPicker';
 import BoardCoverBanner from './BoardCoverBanner';
 
+type SharedBoardItem = Board & { shareId: string; sharedRole: BoardShareRole };
+
 interface MyBoardsClientProps {
     initialBoards: Board[];
+    initialSharedBoards?: SharedBoardItem[];
     initialTemplateBoards: Board[];
     initialPublicBoards?: Board[];
 }
 
-export default function MyBoardsClient({ initialBoards, initialTemplateBoards, initialPublicBoards = [] }: MyBoardsClientProps) {
+export default function MyBoardsClient({
+    initialBoards,
+    initialSharedBoards = [],
+    initialTemplateBoards,
+    initialPublicBoards = []
+}: MyBoardsClientProps) {
     // Drop null/undefined entries defensively — a single bad element in these
     // arrays crashes the whole page when the tiles read board.coverImageUrl
     const [boards, setBoards] = useState<Board[]>(() => (initialBoards ?? []).filter(Boolean));
+    const [sharedBoards, setSharedBoards] = useState<SharedBoardItem[]>(() => (initialSharedBoards ?? []).filter(Boolean));
+    const [leavingShareId, setLeavingShareId] = useState<string | null>(null);
     const [templateBoards] = useState<Board[]>(() => (initialTemplateBoards ?? []).filter(Boolean));
     const [publicBoards] = useState<Board[]>(() => (initialPublicBoards ?? []).filter(Boolean));
 
@@ -128,6 +138,27 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    const handleLeaveSharedBoard = async (board: SharedBoardItem) => {
+        if (leavingShareId) return;
+        setLeavingShareId(board.shareId);
+        try {
+            const res = await fetch(`/api/boards/${board.id}/shares/${board.shareId}`, {
+                method: 'DELETE',
+            });
+            if (res.ok) {
+                setSharedBoards(prev => prev.filter(b => b.shareId !== board.shareId));
+                toast.success(`Removed "${board.name}" from Shared with me`);
+            } else {
+                toast.error('Failed to remove shared board');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Failed to remove shared board');
+        } finally {
+            setLeavingShareId(null);
+        }
+    };
 
     const handleDuplicateBoard = async (board: Board) => {
         if (duplicatingBoardId) return;
@@ -580,9 +611,20 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                                         <h3 className="text-lg sm:text-xl font-display font-extrabold text-gray-900 dark:text-white min-w-0 truncate">
                                             {board.name}
                                         </h3>
-                                        <div className="flex items-center gap-1 text-xs font-bold text-gray-400 bg-gray-50 dark:bg-slate-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700 flex-shrink-0">
-                                            <Layers className="w-3 h-3" />
-                                            <span>{board.cardCount || 0}</span>
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                            {(board.shareCount ?? 0) > 0 && (
+                                                <div
+                                                    className="flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 px-2 py-1 rounded-full border border-indigo-100 dark:border-indigo-800/60"
+                                                    title={`Shared with ${board.shareCount} ${board.shareCount === 1 ? 'person' : 'people'}`}
+                                                >
+                                                    <Users className="w-3 h-3" />
+                                                    <span>{board.shareCount}</span>
+                                                </div>
+                                            )}
+                                            <div className="flex items-center gap-1 text-xs font-bold text-gray-400 bg-gray-50 dark:bg-slate-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700">
+                                                <Layers className="w-3 h-3" />
+                                                <span>{board.cardCount || 0}</span>
+                                            </div>
                                         </div>
                                     </div>
                                     {board.description && (
@@ -625,6 +667,120 @@ export default function MyBoardsClient({ initialBoards, initialTemplateBoards, i
                         ))
                     )}
                 </div>
+
+                {/* Shared With Me Section */}
+                {sharedBoards.length > 0 && (
+                    <div className="mt-12">
+                        <div className="flex items-center gap-2 mb-2">
+                            <Users className="w-6 h-6 text-indigo-500" />
+                            <h2 className="text-2xl font-display font-extrabold text-gray-900 dark:text-white">Shared with me</h2>
+                        </div>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+                            Boards other people have shared directly with you.
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                            {sharedBoards.map((board) => (
+                                <div
+                                    key={board.id}
+                                    onMouseEnter={() => router.prefetch(`/board/${board.id}`)}
+                                    onClick={() => router.push(`/board/${board.id}`)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            router.push(`/board/${board.id}`);
+                                        }
+                                    }}
+                                    tabIndex={0}
+                                    role="button"
+                                    aria-label={`Open shared board ${board.name}`}
+                                    className="group relative flex flex-col bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200/80 dark:border-indigo-800/60 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                >
+                                    <div className="relative">
+                                        <BoardCoverBanner src={board.coverImageUrl ?? board.fallbackCoverImageUrl} alt="" />
+                                        <div className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide shadow-md ${
+                                            board.sharedRole === 'editor'
+                                                ? 'bg-indigo-600 text-white'
+                                                : 'bg-slate-800/85 text-white'
+                                        }`}>
+                                            {board.sharedRole === 'editor' ? 'Can edit' : 'Read-only'}
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col flex-1 p-4 sm:p-5">
+                                        <div className="flex items-start justify-between gap-2 mb-1">
+                                            <h3 className="text-lg sm:text-xl font-display font-extrabold text-gray-900 dark:text-white min-w-0 truncate">
+                                                {board.name}
+                                            </h3>
+                                            <div className="flex items-center gap-1 text-xs font-bold text-gray-400 bg-gray-50 dark:bg-slate-800 px-2 py-1 rounded-full border border-gray-100 dark:border-gray-700 flex-shrink-0">
+                                                <Layers className="w-3 h-3" />
+                                                <span>{board.cardCount || 0}</span>
+                                            </div>
+                                        </div>
+                                        {board.creatorName && (
+                                            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
+                                                Shared by {board.creatorName}
+                                            </p>
+                                        )}
+                                        {board.description && (
+                                            <p className="text-gray-500 dark:text-gray-400 line-clamp-2 text-xs sm:text-sm leading-relaxed mb-3">
+                                                {board.description}
+                                            </p>
+                                        )}
+                                        <div className="mt-auto pt-2 flex gap-2">
+                                            {board.sharedRole === 'editor' && (
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        router.push(`/board/${board.id}?edit=true`);
+                                                    }}
+                                                    className="flex-1 px-4 py-3 rounded-xl font-bold border-2 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-primary hover:text-primary dark:hover:border-primary dark:hover:text-primary transition-all flex items-center justify-center gap-2 text-sm touch-manipulation min-h-[48px]"
+                                                    aria-label={`Edit ${board.name} board`}
+                                                >
+                                                    <Pencil className="w-4 h-4" />
+                                                    <span>Edit Board</span>
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleDuplicateBoard(board);
+                                                }}
+                                                onKeyDown={(e) => e.stopPropagation()}
+                                                disabled={duplicatingBoardId !== null}
+                                                title="Copy to my boards"
+                                                className={`${board.sharedRole === 'editor' ? 'flex-none' : 'flex-1'} px-4 py-3 rounded-xl font-bold border-2 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-primary hover:text-primary dark:hover:border-primary dark:hover:text-primary disabled:opacity-50 transition-all flex items-center justify-center gap-2 text-sm touch-manipulation min-h-[48px]`}
+                                                aria-label={`Copy ${board.name} to my boards`}
+                                            >
+                                                {duplicatingBoardId === board.id ? (
+                                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                                ) : (
+                                                    <Copy className="w-4 h-4" />
+                                                )}
+                                                {board.sharedRole !== 'editor' && <span>Copy to My Boards</span>}
+                                            </button>
+                                            <button
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleLeaveSharedBoard(board);
+                                                }}
+                                                onKeyDown={(e) => e.stopPropagation()}
+                                                disabled={leavingShareId === board.shareId}
+                                                title="Remove from Shared with me"
+                                                className="flex-none px-3.5 py-3 rounded-xl font-bold border-2 border-gray-200 dark:border-gray-700 text-gray-500 hover:border-red-300 hover:text-red-500 dark:hover:border-red-800 dark:hover:text-red-400 disabled:opacity-50 transition-all flex items-center justify-center touch-manipulation min-h-[48px]"
+                                                aria-label={`Remove ${board.name} from shared boards`}
+                                            >
+                                                {leavingShareId === board.shareId ? (
+                                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                                ) : (
+                                                    <LogOut className="w-4 h-4" />
+                                                )}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Template Boards Section */}
                 {templateBoards.length > 0 && (

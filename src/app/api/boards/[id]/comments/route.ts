@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { addComment, getCommentsByBoard, getBoard, getBoardCommentCount } from '@/lib/storage';
+import { getBoardAccess } from '@/lib/board-access';
 import { sendCommentNotification } from '@/lib/email';
 import { rateLimit } from '@/lib/rate-limit';
 import { validateStringLength } from '@/lib/validation';
@@ -13,6 +14,16 @@ export async function GET(
 ) {
     try {
         const { id: boardId } = await context.params;
+        const [board, authResult] = await Promise.all([getBoard(boardId), auth()]);
+        if (!board) {
+            return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+        }
+
+        const access = await getBoardAccess(board, authResult.userId);
+        if (!access.canView) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+        }
+
         const comments = await getCommentsByBoard(boardId);
 
         return NextResponse.json(comments);
@@ -56,12 +67,13 @@ export async function POST(
             return NextResponse.json({ error: contentError }, { status: 400 });
         }
 
-        // Verify board exists and is accessible (public or owned by user)
+        // Verify board exists and is accessible (public, shared with user, owner, or admin)
         const board = await getBoard(boardId);
         if (!board) {
             return NextResponse.json({ error: 'Board not found' }, { status: 404 });
         }
-        if (!board.isPublic && board.userId !== userId) {
+        const access = await getBoardAccess(board, userId);
+        if (!access.canView) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
 

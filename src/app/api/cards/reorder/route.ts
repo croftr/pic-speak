@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { updateCardOrders, getBoard } from '@/lib/storage';
-import { checkIsAdmin } from '@/lib/admin';
+import { getBoardAccess } from '@/lib/board-access';
 
 export async function PUT(request: Request) {
     const { userId } = await auth();
@@ -17,12 +17,11 @@ export async function PUT(request: Request) {
             return new NextResponse("Invalid request body", { status: 400 });
         }
 
-        // Verify user owns the board or is admin (admin check costs a Clerk API call)
+        // Verify user can edit the board (owner, shared editor, or admin)
         const board = await getBoard(boardId);
-        const isOwner = board && board.userId === userId;
-        const isAdmin = board && !isOwner ? await checkIsAdmin() : false;
+        const access = await getBoardAccess(board, userId, { checkAdmin: true });
 
-        if (!board || (!isOwner && !isAdmin)) {
+        if (!board || !access.canEdit) {
             return new NextResponse("Unauthorized access to board", { status: 403 });
         }
 

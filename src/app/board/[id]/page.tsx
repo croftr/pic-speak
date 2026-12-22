@@ -1,6 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
-import { getBoard, getCards } from '@/lib/storage';
-import { checkIsAdmin } from '@/lib/admin';
+import { getBoard, getCards, getBoardShareCount } from '@/lib/storage';
+import { getBoardAccess } from '@/lib/board-access';
 import BoardClient from '@/components/BoardClient';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -60,22 +60,20 @@ export default async function BoardPage({ params }: BoardPageProps) {
         notFound();
     }
 
-    const isOwner = board.userId === userId;
+    const access = await getBoardAccess(board, userId, { checkAdmin: true });
 
-    // Check if user has access to board (public or owner)
+    // Check if user has access to board (public, shared, owner, or admin)
     // Return 404 rather than redirecting: redirecting unauthenticated crawlers
     // to the robots-disallowed /my-boards page causes "Redirect error" in Google
     // Search Console. A 404 is handled cleanly by crawlers.
-    if (!board.isPublic && !isOwner) {
+    if (!access.canView) {
         notFound();
     }
 
-    // Fetch cards and admin status in parallel
-    // Optimization: If user is owner, they have edit rights so we don't need to check admin status
-    // This saves an external API call
-    const [cards, isAdmin] = await Promise.all([
+    // Fetch cards and share count (for owners/admins) in parallel
+    const [cards, shareCount] = await Promise.all([
         getCards(id),
-        isOwner ? Promise.resolve(false) : checkIsAdmin()
+        access.isOwner || access.isAdmin ? getBoardShareCount(id) : Promise.resolve(0),
     ]);
 
     return (
@@ -83,8 +81,11 @@ export default async function BoardPage({ params }: BoardPageProps) {
             boardId={id}
             initialBoard={board}
             initialCards={cards}
-            initialIsOwner={isOwner}
-            initialIsAdmin={isAdmin}
+            initialIsOwner={access.isOwner}
+            initialIsAdmin={access.isAdmin}
+            initialAccessRole={access.role}
+            initialIsShared={access.isShared}
+            initialShareCount={shareCount}
         />
     );
 }

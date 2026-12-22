@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getCards, addCard, getBoard, getBoardForCardCreation } from '@/lib/storage';
 import { Card } from '@/types';
 import { auth } from '@clerk/nextjs/server';
-import { checkIsAdmin } from '@/lib/admin';
+import { getBoardAccess } from '@/lib/board-access';
 import { logger } from '@/lib/logger';
 import { validateStringLength, validateColor } from '@/lib/validation';
 
@@ -33,11 +33,12 @@ export async function GET(request: Request) {
             return new NextResponse("Board not found", { status: 404 });
         }
 
-        // Allow access if board is public or user is the owner
+        // Allow access if board is public, shared with user, or user is owner/admin
         const { userId } = authResult;
         const userLog = log.withContext({ userId });
 
-        if (!board.isPublic && board.userId !== userId) {
+        const access = await getBoardAccess(board, userId);
+        if (!access.canView) {
             userLog.warn('Unauthorized access attempt', {
                 boardId,
                 boardOwner: board.userId
@@ -142,7 +143,7 @@ export async function POST(request: Request) {
         userLog.debug('Checking board details and stats', { boardId });
 
         const { board, cardCount, existingLabels, maxCardsSetting } = await getBoardForCardCreation(boardId);
-        const isOwner = board && board.userId === userId;
+        const access = await getBoardAccess(board, userId, { checkAdmin: true });
 
         // Determine effective max cards
         // Priority: Env Var > DB Setting > Default (100)
@@ -152,22 +153,15 @@ export async function POST(request: Request) {
         }
         if (!maxCards) maxCards = 100;
 
-        let isAdmin = false;
-        if (board && !isOwner) {
-            userLog.debug('User is not owner, checking admin status');
-            isAdmin = await checkIsAdmin();
-        }
-
         userLog.debug('Board check completed', {
             duration_ms: Date.now() - dbCheckStart,
             found: !!board,
-            isOwner,
-            isAdmin,
+            accessRole: access.role,
             cardCount,
             maxCards
         });
 
-        if (!board || (!isOwner && !isAdmin)) {
+        if (!board || !access.canEdit) {
             userLog.warn('Unauthorized board access', { boardId });
             return new NextResponse("Unauthorized Board Access", { status: 403 });
         }

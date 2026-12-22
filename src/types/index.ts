@@ -22,6 +22,20 @@ export interface BatchCardInput {
   templateKey?: string;
 }
 
+export type BoardShareRole = 'viewer' | 'editor';
+export type BoardAccessRole = 'none' | 'viewer' | 'editor' | 'owner' | 'admin';
+
+export interface BoardShare {
+  id: string;
+  boardId: string;
+  sharedWithEmail: string;
+  sharedWithUserId?: string;
+  role: BoardShareRole;
+  sharedByUserId: string;
+  createdAt: string;
+  acceptedAt?: string;
+}
+
 export interface Board {
   id: string;
   userId: string;
@@ -41,6 +55,8 @@ export interface Board {
   cardCount?: number;
   customCardCount?: number;
   isLikedByUser?: boolean;
+  sharedRole?: BoardShareRole; // Populated for boards in "Shared with me"
+  shareCount?: number; // Number of named individuals this board is shared with
 }
 
 export interface AdminUserSummary {

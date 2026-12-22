@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { likeBoardByUser, unlikeBoardByUser, isUserLikedBoard, getBoardLikeCount, getBoard } from '@/lib/storage';
+import { getBoardAccess } from '@/lib/board-access';
 import { sendLikeNotification } from '@/lib/email';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -21,6 +22,15 @@ export async function POST(
     try {
         const { id: boardId } = await context.params;
 
+        const board = await getBoard(boardId);
+        if (!board) {
+            return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+        }
+        const access = await getBoardAccess(board, userId);
+        if (!access.canView) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+        }
+
         // Get user details from Clerk
         const user = await currentUser();
         const userName = user?.fullName || user?.firstName || 'Someone';
@@ -29,10 +39,7 @@ export async function POST(
         const likeCount = await getBoardLikeCount(boardId);
 
         // Send email notification to board owner (async, don't await).
-        // Best-effort: the like already succeeded, so a failed board lookup
-        // should only skip the notification, not fail the request.
-        const board = await getBoard(boardId).catch(() => undefined);
-        if (board && board.ownerEmail && board.emailNotificationsEnabled && board.userId !== userId) {
+        if (board.ownerEmail && board.emailNotificationsEnabled && board.userId !== userId) {
             // Don't notify if user likes their own board
             sendLikeNotification(
                 board.ownerEmail,
@@ -93,6 +100,16 @@ export async function GET(
 
     try {
         const { id: boardId } = await context.params;
+
+        const board = await getBoard(boardId);
+        if (!board) {
+            return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+        }
+        const access = await getBoardAccess(board, userId);
+        if (!access.canView) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+        }
+
         const likeCount = await getBoardLikeCount(boardId);
         const isLiked = userId ? await isUserLikedBoard(boardId, userId) : false;
 

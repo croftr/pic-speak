@@ -1,5 +1,6 @@
 import { auth } from '@clerk/nextjs/server';
 import { getBoard, getCards } from '@/lib/storage';
+import { getBoardAccess } from '@/lib/board-access';
 import PrintBoardClient from '@/components/PrintBoardClient';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
@@ -33,9 +34,9 @@ export default async function PrintBoardPage({ params }: PrintPageProps) {
         notFound();
     }
 
-    // Same access rule as the board page: owner or public, otherwise 404
-    const isOwner = board.userId === userId;
-    if (!board.isPublic && !isOwner) {
+    // Same access rule as the board page: owner, shared user, admin, or public, otherwise 404
+    const access = await getBoardAccess(board, userId);
+    if (!access.canView) {
         notFound();
     }
 

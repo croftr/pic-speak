@@ -1,5 +1,5 @@
 import { Pool, PoolClient } from 'pg';
-import { Card, Board, BoardComment } from '@/types';
+import { Card, Board, BoardComment, BoardShare, BoardShareRole } from '@/types';
 import { logger } from './logger';
 import publicBoardCovers from '@/config/public-board-covers.json';
 
@@ -952,12 +952,15 @@ export async function getUserBoardNames(userId: string): Promise<string[]> {
 export async function getBoards(userId: string): Promise<Board[]> {
     const client = await getDbClient();
     try {
-        const result = await client.query<BoardRow & { card_count: string; first_card_image_url?: string; first_card_template_key?: string }>(
-            `SELECT b.*, COUNT(c.id) as card_count,
+        const result = await client.query<BoardRow & { card_count: string; share_count: string; first_card_image_url?: string; first_card_template_key?: string }>(
+            `SELECT b.*,
+                    COUNT(DISTINCT c.id) as card_count,
+                    COUNT(DISTINCT bs.id) as share_count,
                     fc.image_url as first_card_image_url,
                     fc.template_key as first_card_template_key
              FROM boards b
              LEFT JOIN cards c ON c.board_id = b.id
+             LEFT JOIN board_shares bs ON bs.board_id = b.id
              LEFT JOIN LATERAL (
                  SELECT image_url, template_key FROM cards
                  WHERE board_id = b.id
@@ -983,7 +986,8 @@ export async function getBoards(userId: string): Promise<Board[]> {
             emailNotificationsEnabled: row.email_notifications_enabled ?? true,
             coverImageUrl: row.cover_image_url || undefined,
             fallbackCoverImageUrl: resolveFirstCardImage(row.first_card_image_url, row.first_card_template_key),
-            cardCount: parseInt(row.card_count || '0')
+            cardCount: parseInt(row.card_count || '0'),
+            shareCount: parseInt(row.share_count || '0')
         }));
     } catch (error) {
         // Throw rather than return [] — "no boards" looks like data loss
@@ -1232,6 +1236,13 @@ export async function deleteAllUserData(userId: string): Promise<string[]> {
             `DELETE FROM board_comments
              WHERE user_id = $1
                 OR board_id IN (SELECT id FROM boards WHERE user_id = $1 AND id NOT LIKE 'starter-%')`,
+            [userId]
+        );
+
+        // Delete board shares involving this user (owned boards also cascade-delete)
+        await client.query(
+            `DELETE FROM board_shares
+             WHERE shared_with_user_id = $1 OR shared_by_user_id = $1`,
             [userId]
         );
 
@@ -1644,6 +1655,284 @@ export async function updateAppSetting(key: string, value: string): Promise<void
         logger.info('App setting updated', { key, value });
     } catch (error) {
         logger.error('Error updating app setting', error, { key });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+// ============= BOARD SHARES =============
+
+type BoardShareRow = {
+    id: string;
+    board_id: string;
+    shared_with_email: string;
+    shared_with_user_id?: string | null;
+    role: BoardShareRole;
+    shared_by_user_id: string;
+    created_at: string;
+    accepted_at?: string | null;
+};
+
+function mapBoardShareRow(row: BoardShareRow): BoardShare {
+    return {
+        id: row.id,
+        boardId: row.board_id,
+        sharedWithEmail: row.shared_with_email,
+        sharedWithUserId: row.shared_with_user_id || undefined,
+        role: row.role,
+        sharedByUserId: row.shared_by_user_id,
+        createdAt: row.created_at,
+        acceptedAt: row.accepted_at || undefined,
+    };
+}
+
+export async function getBoardShares(boardId: string): Promise<BoardShare[]> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<BoardShareRow>(
+            `SELECT * FROM board_shares WHERE board_id = $1 ORDER BY created_at DESC`,
+            [boardId]
+        );
+        return result.rows.map(mapBoardShareRow);
+    } catch (error) {
+        logger.error('Error fetching board shares', error, { boardId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function getBoardShareCount(boardId: string): Promise<number> {
+    if (boardId.startsWith('starter-')) return 0;
+    const client = await getDbClient();
+    try {
+        const result = await client.query<{ count: string }>(
+            'SELECT COUNT(*) FROM board_shares WHERE board_id = $1',
+            [boardId]
+        );
+        return parseInt(result.rows[0].count || '0');
+    } catch (error) {
+        logger.error('Error counting board shares', error, { boardId });
+        return 0;
+    } finally {
+        client.release();
+    }
+}
+
+export async function getBoardShareById(shareId: string): Promise<BoardShare | undefined> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<BoardShareRow>(
+            'SELECT * FROM board_shares WHERE id = $1 LIMIT 1',
+            [shareId]
+        );
+        return result.rows.length > 0 ? mapBoardShareRow(result.rows[0]) : undefined;
+    } catch (error) {
+        logger.error('Error fetching board share by id', error, { shareId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function getBoardShareForUserId(boardId: string, userId: string): Promise<BoardShare | undefined> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<BoardShareRow>(
+            `SELECT * FROM board_shares
+             WHERE board_id = $1 AND shared_with_user_id = $2
+             LIMIT 1`,
+            [boardId, userId]
+        );
+        return result.rows.length > 0 ? mapBoardShareRow(result.rows[0]) : undefined;
+    } catch (error) {
+        logger.error('Error checking board share for user', error, { boardId, userId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function hasPendingSharesForBoard(boardId: string): Promise<boolean> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<{ exists: boolean }>(
+            `SELECT EXISTS(
+                SELECT 1 FROM board_shares
+                WHERE board_id = $1 AND shared_with_user_id IS NULL
+            ) as exists`,
+            [boardId]
+        );
+        return result.rows[0]?.exists === true;
+    } catch (error) {
+        logger.error('Error checking pending shares for board', error, { boardId });
+        return false;
+    } finally {
+        client.release();
+    }
+}
+
+/**
+ * Links any pending email-based shares (shared_with_user_id IS NULL) to the
+ * signed-in user when one of their verified Clerk emails matches.
+ */
+export async function linkPendingSharesForUser(userId: string, verifiedEmails: string[]): Promise<number> {
+    const normalizedEmails = [...new Set(verifiedEmails.map(e => e.trim().toLowerCase()).filter(Boolean))];
+    if (normalizedEmails.length === 0) return 0;
+
+    const client = await getDbClient();
+    try {
+        const result = await client.query(
+            `UPDATE board_shares
+             SET shared_with_user_id = $1,
+                 accepted_at = COALESCE(accepted_at, CURRENT_TIMESTAMP)
+             WHERE shared_with_user_id IS NULL
+               AND LOWER(shared_with_email) = ANY($2::text[])`,
+            [userId, normalizedEmails]
+        );
+        return result.rowCount ?? 0;
+    } catch (error) {
+        logger.error('Error linking pending shares for user', error, { userId });
+        return 0;
+    } finally {
+        client.release();
+    }
+}
+
+export async function addOrUpdateBoardShare(params: {
+    boardId: string;
+    sharedWithEmail: string;
+    sharedWithUserId?: string;
+    role: BoardShareRole;
+    sharedByUserId: string;
+}): Promise<{ share: BoardShare; created: boolean }> {
+    const normalizedEmail = params.sharedWithEmail.trim().toLowerCase();
+    const client = await getDbClient();
+    try {
+        const existing = await client.query<BoardShareRow>(
+            `SELECT * FROM board_shares WHERE board_id = $1 AND LOWER(shared_with_email) = $2 LIMIT 1`,
+            [params.boardId, normalizedEmail]
+        );
+
+        if (existing.rows.length > 0) {
+            const updated = await client.query<BoardShareRow>(
+                `UPDATE board_shares
+                 SET role = $1,
+                     shared_with_user_id = COALESCE(shared_with_user_id, $2)
+                 WHERE id = $3
+                 RETURNING *`,
+                [params.role, params.sharedWithUserId || null, existing.rows[0].id]
+            );
+            return { share: mapBoardShareRow(updated.rows[0]), created: false };
+        }
+
+        const id = crypto.randomUUID();
+        const inserted = await client.query<BoardShareRow>(
+            `INSERT INTO board_shares (id, board_id, shared_with_email, shared_with_user_id, role, shared_by_user_id)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING *`,
+            [id, params.boardId, normalizedEmail, params.sharedWithUserId || null, params.role, params.sharedByUserId]
+        );
+        return { share: mapBoardShareRow(inserted.rows[0]), created: true };
+    } catch (error) {
+        logger.error('Error adding board share', error, { boardId: params.boardId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function updateBoardShareRole(
+    shareId: string,
+    boardId: string,
+    role: BoardShareRole
+): Promise<BoardShare | undefined> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<BoardShareRow>(
+            `UPDATE board_shares
+             SET role = $1
+             WHERE id = $2 AND board_id = $3
+             RETURNING *`,
+            [role, shareId, boardId]
+        );
+        return result.rows.length > 0 ? mapBoardShareRow(result.rows[0]) : undefined;
+    } catch (error) {
+        logger.error('Error updating board share role', error, { shareId, boardId, role });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function deleteBoardShare(shareId: string, boardId: string): Promise<boolean> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query(
+            `DELETE FROM board_shares WHERE id = $1 AND board_id = $2`,
+            [shareId, boardId]
+        );
+        return (result.rowCount ?? 0) > 0;
+    } catch (error) {
+        logger.error('Error deleting board share', error, { shareId, boardId });
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+export async function getSharedBoardsForUser(userId: string): Promise<(Board & { shareId: string; sharedRole: BoardShareRole })[]> {
+    const client = await getDbClient();
+    try {
+        const result = await client.query<BoardRow & {
+            card_count: string;
+            first_card_image_url?: string;
+            first_card_template_key?: string;
+            share_id: string;
+            shared_role: BoardShareRole;
+        }>(
+            `SELECT b.*,
+                    bs.id as share_id,
+                    bs.role as shared_role,
+                    COUNT(DISTINCT c.id) as card_count,
+                    fc.image_url as first_card_image_url,
+                    fc.template_key as first_card_template_key
+             FROM board_shares bs
+             JOIN boards b ON b.id = bs.board_id
+             LEFT JOIN cards c ON c.board_id = b.id
+             LEFT JOIN LATERAL (
+                 SELECT image_url, template_key FROM cards
+                 WHERE board_id = b.id
+                 ORDER BY "order" ASC, created_at ASC
+                 LIMIT 1
+             ) fc ON true
+             WHERE bs.shared_with_user_id = $1
+               AND b.user_id <> $1
+             GROUP BY b.id, bs.id, bs.role, bs.created_at, fc.image_url, fc.template_key
+             ORDER BY bs.created_at DESC`,
+            [userId]
+        );
+
+        return result.rows.map(row => ({
+            id: row.id,
+            userId: row.user_id,
+            name: row.name,
+            description: row.description,
+            createdAt: row.created_at,
+            isPublic: row.is_public || false,
+            creatorName: row.creator_name,
+            creatorImageUrl: row.creator_image_url,
+            ownerEmail: row.owner_email,
+            emailNotificationsEnabled: row.email_notifications_enabled ?? true,
+            coverImageUrl: row.cover_image_url || undefined,
+            fallbackCoverImageUrl: resolveFirstCardImage(row.first_card_image_url, row.first_card_template_key),
+            cardCount: parseInt(row.card_count || '0'),
+            shareId: row.share_id,
+            sharedRole: row.shared_role,
+        }));
+    } catch (error) {
+        logger.error('Error getting shared boards for user', error, { userId });
         throw error;
     } finally {
         client.release();

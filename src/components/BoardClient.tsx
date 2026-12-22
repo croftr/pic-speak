@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Card, Board } from '@/types';
+import { Card, Board, BoardAccessRole } from '@/types';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -46,6 +46,9 @@ const BoardCoverPicker = dynamic(() => import('@/components/BoardCoverPicker'), 
 const ReportModal = dynamic(() => import('@/components/ReportModal'), {
     loading: () => null
 });
+const ShareBoardModal = dynamic(() => import('@/components/ShareBoardModal'), {
+    loading: () => null
+});
 
 interface BoardClientProps {
     boardId: string;
@@ -53,9 +56,21 @@ interface BoardClientProps {
     initialCards: Card[];
     initialIsOwner: boolean;
     initialIsAdmin: boolean;
+    initialAccessRole?: BoardAccessRole;
+    initialIsShared?: boolean;
+    initialShareCount?: number;
 }
 
-export default function BoardClient({ boardId, initialBoard, initialCards, initialIsOwner, initialIsAdmin }: BoardClientProps) {
+export default function BoardClient({
+    boardId,
+    initialBoard,
+    initialCards,
+    initialIsOwner,
+    initialIsAdmin,
+    initialAccessRole,
+    initialIsShared = false,
+    initialShareCount = 0,
+}: BoardClientProps) {
     const router = useRouter();
     const searchParams = useSearchParams();
     const requestedEdit = searchParams.get('edit') === 'true';
@@ -109,6 +124,8 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
     const [board, setBoard] = useState<Board>(initialBoard);
     const [isOwner] = useState(initialIsOwner);
     const [isAdmin] = useState(initialIsAdmin);
+    const [shareCount, setShareCount] = useState(initialShareCount);
+    const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
     // UI State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -144,7 +161,10 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
 
     // Computed
     const isStarterBoard = boardId.startsWith('starter-');
-    const isEditing = !isLocked && requestedEdit && (isOwner || isAdmin) && !isStarterBoard;
+    const isSharedEditor = initialIsShared && initialAccessRole === 'editor';
+    const canManageSharing = (isOwner || isAdmin) && !isStarterBoard;
+    const canEditBoard = (isOwner || isAdmin || isSharedEditor) && !isStarterBoard;
+    const isEditing = !isLocked && requestedEdit && canEditBoard;
     const cardSize = isEditing ? 'large' : userCardSize;
     const sentenceActive = sentenceMode && !isEditing;
 
@@ -334,6 +354,28 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
         }
     };
 
+    const handleTogglePublicFromShareModal = async (nextPublic: boolean) => {
+        if (!board) return;
+        try {
+            const res = await fetch(`/api/boards/${board.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isPublic: nextPublic }),
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                setBoard(updated);
+                setIsPublic(nextPublic);
+                toast.success(nextPublic ? 'Board is now public' : 'Board is now private');
+            } else {
+                toast.error('Failed to update board visibility');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Failed to update board visibility');
+        }
+    };
+
     const handleShare = async () => {
         if (!board) return;
 
@@ -381,6 +423,10 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
                 <BoardToolbar
                     board={board}
                     isEditing={isEditing}
+                    canManageSharing={canManageSharing}
+                    canEditBoard={canEditBoard}
+                    canDeleteBoard={canManageSharing}
+                    shareCount={shareCount}
                     editName={editName}
                     setEditName={setEditName}
                     editDesc={editDesc}
@@ -391,6 +437,7 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
                     onSave={handleSaveBoard}
                     onDelete={() => setIsDeleteDialogOpen(true)}
                     onShare={handleShare}
+                    onOpenShareModal={canManageSharing ? () => setIsShareModalOpen(true) : undefined}
                     isCopied={isCopied}
                     onBatchUpload={handleBatchUpload}
                     onMergeBoard={() => setIsMergeBoardModalOpen(true)}
@@ -474,7 +521,7 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
                 onMoveCopy={handleMoveCopyCard}
                 searchTerm={searchTerm}
                 onAddCard={() => setIsModalOpen(true)}
-                onStartEditing={!isEditing && (isOwner || isAdmin) && !isStarterBoard && cards.length === 0
+                onStartEditing={!isEditing && canEditBoard && cards.length === 0
                     ? () => router.push(`/board/${boardId}?edit=true`)
                     : undefined
                 }
@@ -496,13 +543,13 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
                 />
             )}
 
-            {/* Like and Comments Section - Show for public boards, hidden while locked */}
-            {!isLocked && board?.isPublic && (
+            {/* Like and Comments Section - Show for public boards, shared boards, and owners' boards (hidden while locked) */}
+            {!isLocked && (board?.isPublic || initialIsShared || shareCount > 0 || (isOwner && !isStarterBoard)) && (
                 <div className="mt-12 space-y-8 max-w-4xl mx-auto px-4">
-                    {!isOwner && (
+                    {!isOwner && (board?.isPublic || initialIsShared) && (
                         <div className="flex flex-wrap items-center justify-center gap-4">
                             <LikeButton boardId={boardId} size="lg" />
-                            {!boardId.startsWith('starter-') && (
+                            {!isStarterBoard && (
                                 <button
                                     type="button"
                                     onClick={() => setIsReportModalOpen(true)}
@@ -590,6 +637,19 @@ export default function BoardClient({ boardId, initialBoard, initialCards, initi
                 }}
                 boardCards={cards}
             />
+
+            {canManageSharing && (
+                <ShareBoardModal
+                    isOpen={isShareModalOpen}
+                    onClose={() => setIsShareModalOpen(false)}
+                    board={board}
+                    isPublic={isPublic}
+                    onTogglePublic={handleTogglePublicFromShareModal}
+                    onCopyLink={handleShare}
+                    isCopied={isCopied}
+                    onShareCountChange={setShareCount}
+                />
+            )}
 
             <ConfirmDialog
                 isOpen={isDeleteDialogOpen}

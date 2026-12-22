@@ -356,6 +356,62 @@ export async function sendContactMessageEmail(params: ContactMessageEmailParams)
     });
 }
 
+export interface BoardShareEmailParams {
+    recipientEmail: string;
+    sharerName: string;
+    boardName: string;
+    boardId: string;
+    role: 'viewer' | 'editor';
+}
+
+/**
+ * Send an invitation email when a user shares a board with a named individual.
+ */
+export async function sendBoardShareEmail(params: BoardShareEmailParams): Promise<boolean> {
+    // Route through /my-boards?open=<boardId> so signed-out recipients are guided cleanly
+    // through Clerk sign-in/sign-up and then forwarded directly to the shared board.
+    const openUrl = `${APP_URL}/my-boards?open=${encodeURIComponent(params.boardId)}`;
+    const permissionLabel = params.role === 'editor'
+        ? 'view, use, and edit'
+        : 'view and use';
+
+    const content = `
+        <div style="text-align: center; margin-bottom: 24px;">
+            <div style="font-size: 48px; margin-bottom: 12px;">🤝</div>
+            <h2 style="margin: 0; color: #1f2937;">A board was shared with you</h2>
+        </div>
+
+        <p style="font-size: 16px; color: #4b5563;">
+            <strong>${escapeHtml(params.sharerName)}</strong> invited you to <strong>${permissionLabel}</strong> the communication board <strong>&ldquo;${escapeHtml(params.boardName)}&rdquo;</strong> on My Voice Board.
+        </p>
+
+        <div style="background: #f3f4f6; border-radius: 12px; padding: 16px 20px; margin: 20px 0; font-size: 14px; color: #374151;">
+            <p style="margin: 0 0 6px 0;"><strong>Board:</strong> ${escapeHtml(params.boardName)}</p>
+            <p style="margin: 0;"><strong>Access level:</strong> ${params.role === 'editor' ? 'Full access (can view &amp; edit cards)' : 'Read-only (can view, use, copy &amp; comment)'}</p>
+        </div>
+
+        <div style="text-align: center; margin: 28px 0 20px 0;">
+            <a href="${openUrl}" style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: white; text-decoration: none; padding: 14px 28px; border-radius: 10px; font-weight: 600; font-size: 16px;">
+                Open Shared Board
+            </a>
+        </div>
+
+        <p style="font-size: 13px; color: #6b7280; margin-bottom: 0;">
+            Sign in or create a free account using <strong>${escapeHtml(params.recipientEmail)}</strong> to access this board. It will also appear in the <strong>Shared with me</strong> section of My Boards.
+        </p>
+    `;
+
+    const footerHtml = `
+        <p>You're receiving this because ${escapeHtml(params.sharerName)} shared a board with your email on <a href="${APP_URL}" style="color: #6366f1;">My Voice Board</a>.</p>
+    `;
+
+    return sendEmail({
+        to: params.recipientEmail,
+        subject: `${params.sharerName} shared "${params.boardName}" with you on My Voice Board`,
+        html: emailWrapper(content, footerHtml),
+    });
+}
+
 // Check if email sending is available
 export function isEmailConfigured(): boolean {
     return !!resend;
