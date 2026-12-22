@@ -7,8 +7,26 @@ const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KE
 // Get the from email address, fallback to a default
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'My Voice Board <notifications@myvoiceboard.com>';
 
-// Get the app URL for links in emails
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://myvoiceboard.com';
+// Get the app URL for links in emails.
+// Prefer the canonical production domain if NEXT_PUBLIC_APP_URL is unset or still points
+// to a legacy *.vercel.app hostname in production.
+const CANONICAL_APP_URL = 'https://www.myvoiceboard.com';
+
+function resolveDefaultAppUrl(): string {
+    const raw = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
+    if (!raw) return CANONICAL_APP_URL;
+    try {
+        const parsed = new URL(raw);
+        if (process.env.VERCEL_ENV === 'production' && /\.vercel\.app$/i.test(parsed.hostname)) {
+            return CANONICAL_APP_URL;
+        }
+        return raw;
+    } catch {
+        return CANONICAL_APP_URL;
+    }
+}
+
+const APP_URL = resolveDefaultAppUrl();
 
 interface EmailOptions {
     to: string;
@@ -362,15 +380,17 @@ export interface BoardShareEmailParams {
     boardName: string;
     boardId: string;
     role: 'viewer' | 'editor';
+    appUrl?: string;
 }
 
 /**
  * Send an invitation email when a user shares a board with a named individual.
  */
 export async function sendBoardShareEmail(params: BoardShareEmailParams): Promise<boolean> {
+    const baseUrl = (params.appUrl || APP_URL).replace(/\/+$/, '');
     // Route through /my-boards?open=<boardId> so signed-out recipients are guided cleanly
     // through Clerk sign-in/sign-up and then forwarded directly to the shared board.
-    const openUrl = `${APP_URL}/my-boards?open=${encodeURIComponent(params.boardId)}`;
+    const openUrl = `${baseUrl}/my-boards?open=${encodeURIComponent(params.boardId)}`;
     const permissionLabel = params.role === 'editor'
         ? 'view, use, and edit'
         : 'view and use';
@@ -402,7 +422,7 @@ export async function sendBoardShareEmail(params: BoardShareEmailParams): Promis
     `;
 
     const footerHtml = `
-        <p>You're receiving this because ${escapeHtml(params.sharerName)} shared a board with your email on <a href="${APP_URL}" style="color: #6366f1;">My Voice Board</a>.</p>
+        <p>You're receiving this because ${escapeHtml(params.sharerName)} shared a board with your email on <a href="${baseUrl}" style="color: #6366f1;">My Voice Board</a>.</p>
     `;
 
     return sendEmail({
